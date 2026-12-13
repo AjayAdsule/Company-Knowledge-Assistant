@@ -1,8 +1,12 @@
 # Project instructions
 
-Only Phase 00 is authorized. Stop after scaffolding, configuration, the explicit
-provider smoke command and offline tests. Wait for an explicit request before
-implementing later phases. Preserve unrelated files. Never commit credentials or
+Read [docs/project-handoff.md](docs/project-handoff.md) when resuming this project.
+The user has explicitly authorized incremental work beyond Phase 00: PDF indexing
+and retrieval, input validation and scope/injection screening, prompt preparation,
+and answer schemas/citation validation. Live answer-generation integration is the
+next planned step, not yet implemented; wait for the user's next explicit request
+before continuing it or other phases. Teach each small step and preserve unrelated
+files. Never commit credentials or
 private company documents. Use Python 3.12, uv, src layout, Ruff and pytest.
 Run `uv sync`, `uv run pytest`, `uv run ruff check .` and
 `uv run ruff format --check .`; report actual failures. Never call live APIs in

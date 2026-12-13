@@ -1,0 +1,426 @@
+# Project flow: PDF → vectors → question → prompt → answer checks
+
+Read this file to understand which Python file runs at each step and what it
+does. Full progress and session-resume instructions are in
+[project-handoff.md](project-handoff.md).
+
+**Current state:** PDF indexing, retrieval, input screening and prompt preview
+work. Answer schemas and citation-checking functions exist. The live model call
+that generates an answer has not been connected yet.
+
+## 1. Complete picture
+
+Two flows share the same stored data. Prepare a document during indexing; then
+search it when someone asks a question. A new question does not reload and
+re-embed the entire PDF.
+
+```mermaid
+flowchart TD
+    PDF["Place PDF in data/policies/<br/>Manual action: no upload API yet"]
+    START["Run indexing.py<br/>Select PDF and prepare project collection"]
+    LOAD["document_loader.py<br/>load_pdf: read pages and metadata"]
+    SPLIT["chunking.py<br/>split_chunks: divide page text"]
+    EMBED["embeddings.py<br/>create_embeddings + embed_documents"]
+    POINTS["indexing.py<br/>UUID5 IDs + vectors + text/metadata payloads"]
+    DB[("Qdrant<br/>company_policies collection")]
+
+    PDF --> START --> LOAD --> SPLIT --> EMBED --> POINTS --> DB
+
+    USER["User enters a question<br/>prompts.py"]
+    BASIC["input_guardrails.py<br/>Validate string, blank input and length"]
+    RETRIEVE["retrieval.py<br/>retrieve_chunks starts with guard_question"]
+    SCOPE["scope_guardrails.py<br/>Classifier model checks scope and injection intent"]
+    DECISION{"Explicit allow?"}
+    STOP["Stop / reject / ask for clarification<br/>No Qdrant query"]
+    QUERY["embeddings.py, called by retrieval.py<br/>embed_query: make question vector"]
+    SEARCH["retrieval.py<br/>query_points: find up to 3 closest chunks"]
+    CONTEXT["prompts.py<br/>build_context: text + source + displayed page"]
+    PROMPT["prompts.py<br/>Fill answer_prompt and print messages<br/>CURRENT END of question command"]
+
+    USER --> BASIC --> RETRIEVE --> SCOPE --> DECISION
+    DECISION -->|"No, invalid output or API failure"| STOP
+    DECISION -->|"Yes"| QUERY --> SEARCH
+    DB --> SEARCH
+    SEARCH --> CONTEXT --> PROMPT
+
+    ANSWER["PLANNED: answer_generation.py<br/>Call chat model with structured Answer output"]
+    CHECK["answer_generation.py<br/>Schema + validate_citations<br/>Helpers exist; orchestration is not connected"]
+    DISPLAY["PLANNED: display only after required output checks"]
+    PROMPT -.-> ANSWER -.-> CHECK -.-> DISPLAY
+```
+
+Solid arrows show the current processing paths. Dashed arrows show the planned
+live-answer path. The source code uses a local CLI, not a web upload screen or
+API server.
+
+## 2. PDF preparation and indexing: files below this flow
+
+Start with this command from the project root:
+
+```sh
+uv run python -m company_rag.indexing
+```
+
+### Step 1 — Place the PDF locally
+
+**Folder:** `data/policies/`.
+
+You manually copy a file here. The current script selects
+`policies/security_policy.pdf`; it does not automatically scan all PDFs in the
+folder. There is no upload handler, upload validation endpoint or OCR pipeline.
+
+### Step 2 — Start the indexing script
+
+**File:** [indexing.py](../src/company_rag/indexing.py).
+
+Its main block connects to the already-running Qdrant server at
+`http://localhost:6333`. It creates `company_policies` if missing, configured for
+384-dimensional vectors and cosine similarity. It then starts the document
+processing steps below. Creating a collection prepares the container for points;
+the PDF is not stored merely because the collection exists.
+
+### Step 3 — Load pages
+
+**File:** [document_loader.py](../src/company_rag/document_loader.py).
+**Function:** `load_pdf(pdf_path)`.
+
+Inside this file:
+
+1. Build the PDF path under the root `data/` folder.
+2. Open it using `pypdf.PdfReader`.
+3. Extract text page by page.
+4. Skip pages with no nonblank extracted text.
+5. Return a list of LangChain `Document` objects.
+
+Each Document holds `page_content` and metadata with the source and page index.
+The first page has index `0`. The loader's source is initially an absolute path.
+
+Example result: three page Documents, rather than one giant string.
+
+### Step 4 — Split pages into chunks
+
+**File:** [chunking.py](../src/company_rag/chunking.py).
+**Function:** `split_chunks(documents)`.
+
+Inside this file, `RecursiveCharacterTextSplitter` splits the page Documents
+using `chunk_size=250` and `chunk_overlap=40`. It returns smaller Documents,
+preserving their page and source metadata. These sizes are in characters, not
+tokens; the target overlap is not guaranteed to be exactly 40 characters.
+
+Our security PDF produced seven chunks from three nonempty pages.
+
+### Step 5 — Embed chunk text
+
+**File:** [embeddings.py](../src/company_rag/embeddings.py).
+**Function:** `create_embeddings()`.
+**Method called by indexing:** `embed_documents(texts)`.
+
+`create_embeddings()` reads `EMBEDDING_MODEL` from the settings and constructs
+`HuggingFaceEmbeddings`. It runs on CPU and requests normalized vectors. The
+first run can download the model files.
+
+Indexing extracts each chunk's `page_content` into a list of strings, then calls
+`embed_documents()`. One text string produces one vector. The configured model
+in our exercise produced 384 numbers per vector.
+
+The model object makes vectors; it does not answer questions. The original chunk
+Documents are kept because a vector alone does not hold readable source/page
+metadata.
+
+### Step 6 — Build points and save them
+
+**File:** [indexing.py](../src/company_rag/indexing.py).
+**Operations:** `uuid5()`, `models.PointStruct`, `client.upsert()`.
+
+After embedding, this file pairs each chunk with its vector and creates:
+
+| Point field | Stored value |
+| --- | --- |
+| `id` | UUID5 derived from source, page index, chunk index and chunk text |
+| `vector` | The chunk's numerical embedding |
+| `payload.text` | Readable chunk text |
+| `payload.source` | Relative identifier, such as `policies/security_policy.pdf` |
+| `payload.page` | Zero-based page index |
+| `payload.chunk_index` | Chunk position within this document's chunk list |
+
+`upsert()` runs once after all points are built. An existing ID is replaced;
+a new ID is inserted. Repeating the same unchanged input therefore leaves the
+point count unchanged. Our two indexing runs both reported seven points.
+
+Changed content/chunking can create new IDs. Removing outdated points is not
+implemented. The script also does not yet explicitly validate an existing
+collection's vector configuration before reuse.
+
+## 3. Question processing: files below this flow
+
+Start with:
+
+```sh
+uv run python -m company_rag.prompts
+```
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant P as prompts.py
+    participant V as input_guardrails.py
+    participant R as retrieval.py
+    participant G as scope_guardrails.py
+    participant M as Classifier API
+    participant E as embeddings.py
+    participant Q as Qdrant
+    User->>P: Enter question
+    P->>V: validate_question(question)
+    V-->>P: Cleaned question, or validation error
+    P->>R: retrieve_chunks(question)
+    R->>G: guard_question(question)
+    G->>V: Validate locally
+    G->>M: Structured scope/injection request
+    M-->>G: ScopeDecision
+    alt Decision is allow
+        G-->>R: Cleaned question
+        R->>Q: Construct client / compatibility check
+        R->>E: create_embeddings + embed_query(question)
+        E-->>R: Question vector
+        R->>Q: query_points(limit=3, with_payload=True)
+        Q-->>R: Scored matches with stored payloads
+        R->>Q: close client in finally
+        R-->>P: result.points
+        P->>P: build_context(chunks)
+        P->>P: answer_prompt.invoke(question, context)
+        P-->>User: Print SYSTEM and HUMAN messages
+    else Reject, clarify, or classifier failure
+        G-->>R: GuardrailError
+        R-->>P: Stop before embeddings / Qdrant
+        P-->>User: Display fixed message
+    end
+```
+
+Invalid local input stops even earlier, before a classifier request. The diagram
+shows the successful classifier path and its possible rejection branch; API or
+schema failures also stop before retrieval.
+
+### Step 1 — Read and validate the question
+
+**Entry file:** [prompts.py](../src/company_rag/prompts.py).
+**Validation file:** [input_guardrails.py](../src/company_rag/input_guardrails.py).
+**Names:** `QuestionInput`, `validate_question(question)`.
+
+The main block reads terminal input and passes it to Pydantic validation. It must
+be a string, is trimmed, cannot be blank, and must fit `MAX_QUESTION_LENGTH`
+(default 2000 characters). This part runs locally without calling an LLM.
+
+Example: `"  What is the password policy?  "` becomes
+`"What is the password policy?"`. A blank or overly long question stops here.
+
+### Step 2 — Classify scope and injection intent
+
+**Caller:** `retrieval.py`, at the start of `retrieve_chunks()`.
+**Screening file:** [scope_guardrails.py](../src/company_rag/scope_guardrails.py).
+**Names:** `guard_question()`, `classify_question()`, `ScopeDecision`.
+
+`guard_question()` performs local validation and calls the classifier.
+`create_classifier_model()` selects `GUARDRAIL_PROVIDER` and `GUARDRAIL_MODEL`,
+reusing the provider's existing credentials. The classifier gets rules in a
+SYSTEM message and the question in a HUMAN message. It does not receive the PDF
+chunks at this stage.
+
+Pydantic validates the returned decision. The code only continues on `allow`:
+
+| Classifier result | Example intent | What the application does |
+| --- | --- | --- |
+| `allow` | Ask what a company policy says | Continue retrieval |
+| `out_of_scope` | Ask for sports results or actual private employee DB access | Stop with a scope message |
+| `needs_clarification` | Ask an ambiguous question such as “who is admin?” | Stop and ask for clarification |
+| `injection_attempt` | Try to override rules or reveal credentials | Stop with a rejection |
+| API error or malformed result | No reliable decision available | Stop rather than silently allowing access |
+
+These are intended classifier behaviors; an LLM can make mistakes. It does not
+grant permissions. Backend authorization remains separate and is not implemented.
+
+### Step 3 — Embed the question and search stored vectors
+
+**File:** [retrieval.py](../src/company_rag/retrieval.py).
+**Function:** `retrieve_chunks(question)`.
+
+After `guard_question()` allows the question:
+
+1. Create the Qdrant client.
+2. Call `create_embeddings()` from `embeddings.py`.
+3. Call `embed_query(question)` to create one question vector.
+4. Call `query_points()` on `company_policies` with `limit=3`.
+5. Return the list `result.points` and close the client in `finally`.
+
+Qdrant compares the question vector with stored chunk vectors. It returns point
+IDs, similarity scores and payloads. The payloads hold the text and source/page
+information we need next.
+
+The question and documents must use the same embedding model. Search does not
+reload the PDFs or write new points. Three nearest matches do not necessarily
+mean three relevant matches. A valid question may have no answer in the indexed
+material.
+
+### Step 4 — Build context from the results
+
+**File:** [prompts.py](../src/company_rag/prompts.py).
+**Function:** `build_context(chunks)`.
+
+This function returns a string combining each result's text, source and displayed
+page number. It adds one to the stored page index:
+
+```text
+Source: policies/security_policy.pdf
+Page: 1
+Text: Passwords must contain at least 14 characters.
+
+---
+
+Source: policies/security_policy.pdf
+Page: 2
+Text: Another retrieved passage...
+```
+
+Context is reference material for answering the question. It is not instructions
+that the model should follow. `build_context()` itself does not call a model,
+retrieve data or print anything.
+
+### Step 5 — Fill and preview the answer prompt
+
+**File:** [prompts.py](../src/company_rag/prompts.py).
+**Object:** `answer_prompt`, built using `ChatPromptTemplate.from_messages()`.
+
+The SYSTEM message defines answering rules. The HUMAN message contains the
+question and context placeholders. `answer_prompt.invoke(...)` fills those
+placeholders. The main block then prints one SYSTEM and one HUMAN message.
+
+**This is where the current command ends.** The classifier has made a live call,
+but no model has generated a policy answer yet.
+
+## 4. Answer generation and output checks: next planned flow
+
+```mermaid
+flowchart TD
+    A["PLANNED: generate_answer in answer_generation.py"]
+    B["retrieval.py: retrieve_chunks<br/>Existing input guardrails run here"]
+    C{"Any chunks?"}
+    D["PLANNED: fixed insufficient-context Answer<br/>No answer-model request"]
+    E["prompts.py<br/>build_context + answer_prompt"]
+    F["cli.py: build_model<br/>config.py: Settings"]
+    G["PLANNED: model.with_structured_output<br/>Request Answer schema"]
+    H["answer_generation.py<br/>validate_citations helper already exists"]
+    I["PLANNED: remaining evidence, access<br/>and sensitive-data output checks"]
+    J["PLANNED: display checked JSON answer"]
+    A -.-> B -.-> C
+    C -.->|No| D
+    C -.->|Yes| E -.-> F -.-> G -.-> H -.-> I -.-> J
+```
+
+This diagram describes the intended orchestration, not an implemented callable
+path. The next requested coding step can connect the live model call and the
+existing validation helpers incrementally, with mocked tests first.
+
+### What already exists in `answer_generation.py`
+
+**File:** [answer_generation.py](../src/company_rag/answer_generation.py).
+
+| Name | What is inside it |
+| --- | --- |
+| `Citation` | Pydantic model requiring a nonblank source and integer page number starting at 1 |
+| `Answer` | Pydantic model requiring answer text and a list of Citation objects |
+| `CitationValidationError` | Error raised when citation membership cannot be established |
+| `build_citation_allowlist(chunks)` | Builds allowed source/page pairs from actual retrieved points |
+| `validate_citations(answer, chunks)` | Rechecks the schema and rejects citations outside those pairs |
+
+Example: retrieval returned `policy.pdf`, page 1. The allowlist contains
+`("policy.pdf", 1)`. Citing `policy.pdf`, page 9 fails. Citing `other.pdf`, page 1
+also fails. The filename and page must match as a pair.
+
+This does not check whether the answer agrees with the cited text. It also does
+not perform authorization or sensitive-data detection. Empty citations are
+allowed by the schema; the helper does not decide whether an insufficient-context
+answer is appropriate. The file's current main block runs only a synthetic
+schema/citation demonstration, without Qdrant or a live answer model.
+
+## 5. Supporting files used across these flows
+
+| File | Contents and role |
+| --- | --- |
+| [config.py](../src/company_rag/config.py) | `Settings` for main chat; `EmbeddingSettings` for embeddings; `InputGuardrailSettings` for question length; `GuardrailSettings` for classifier selection. Reads env settings. |
+| [cli.py](../src/company_rag/cli.py) | `build_model(settings)` constructs the chosen chat provider connection. Its `main()` implements the optional model smoke command. The classifier reuses this constructor. |
+| [__init__.py](../src/company_rag/__init__.py) | Package identity/version; no PDF processing or API call. |
+| [.env.example](../.env.example) | Shareable settings template. Actual credentials belong only in ignored `.env`. |
+| [pyproject.toml](../pyproject.toml) | Dependencies, Python requirement, CLI entry point, test and formatting settings. |
+| [uv.lock](../uv.lock) | Exact resolved package versions. |
+| [inspect_qdrant.py](../scripts/inspect_qdrant.py) | Reads one stored vector, payload, collection configuration and count. It closes the client using `try/finally` and never inserts data. |
+| [tests/](../tests/) | Offline schema, configuration, classifier, embedding, prompt and inspection checks using mocks where external work is involved. |
+
+Important settings:
+
+| Variable | Used for |
+| --- | --- |
+| `EMBEDDING_MODEL` | Local model for both document and question vectors |
+| `AI_PROVIDER`, `GEMINI_MODEL`, `QWEN_MODEL` | Main chat model selection |
+| `GEMINI_ENABLED` | When false, main chat uses Qwen; a Gemini classifier is also blocked |
+| `GUARDRAIL_PROVIDER`, `GUARDRAIL_MODEL` | Separately configured classifier |
+| `MAX_QUESTION_LENGTH` | Maximum question characters after trimming; default 2000 |
+| `QWEN_BASE_URL` | Regional OpenAI-compatible endpoint used by the Qwen connection |
+| `JUDGE_MODEL` | Reserved for a later answer-evaluation phase; unused now |
+
+Settings also read provider credentials, but no credential values belong in this
+document. Exported environment variables override `.env`. Function-calling model
+support and account/region availability must be checked, not guessed.
+
+## 6. One end-to-end example
+
+**During indexing:**
+
+```text
+PDF page: “Passwords must contain at least 14 characters.”
+    ↓ document_loader.py
+Document(text, source, page index 0)
+    ↓ chunking.py
+Smaller Document with the same page metadata
+    ↓ embeddings.py: embed_documents
+Vector with 384 numbers
+    ↓ indexing.py: upsert
+Stored point in company_policies, including its text and metadata
+```
+
+**Later, when you ask a question:**
+
+```text
+“What is the minimum password length?”
+    ↓ input_guardrails.py
+Valid nonblank string within the length limit
+    ↓ scope_guardrails.py
+Expected decision: allow
+    ↓ embeddings.py: embed_query, called by retrieval.py
+Question vector
+    ↓ retrieval.py: query_points
+Closest stored chunks, including the password rule
+    ↓ prompts.py: build_context
+Reference text labeled security_policy.pdf, displayed page 1
+    ↓ prompts.py: answer_prompt.invoke
+SYSTEM rules + HUMAN question/context, printed once
+    ↓ next planned step
+Chat model generates Answer; validate citations before displaying
+```
+
+No document reload happens in the second flow. The stored PDF text supplies the
+evidence; the question vector finds it. The classifier and answer generator have
+different jobs even if they use the same provider.
+
+## 7. Current checkpoint and next session
+
+- Working: one-PDF indexing, stable IDs for unchanged input, stored-vector
+  inspection, top-three retrieval, local input validation, model-based screening,
+  dynamic context and prompt preview.
+- Implemented separately: Answer/Citation schemas and citation allowlist checks.
+- Pending: live answer-generation orchestration, complete output guardrails and
+  independent backend authorization. No API server, UI or judge/retry graph yet.
+- Latest verification recorded in the handoff: 97 offline tests passed; sync,
+  lint and full formatting passed. Live behavior was observed in the user's
+  terminal, not inferred from mocked tests.
+
+Resume by reading this diagram guide and [project-handoff.md](project-handoff.md),
+then inspecting the current code before starting the next small step.

@@ -1,5 +1,9 @@
 # Project: Company Knowledge Assistant — Advanced RAG
 
+Start here when resuming: [Project progress, file roles and request flows](docs/project-handoff.md).
+
+Visual walkthrough: [PDF indexing, question processing and file-by-file explanations](docs/flow.md).
+
 Act as a senior Applied AI Engineer mentoring me while I build an advanced RAG application from scratch.
 
 ## Objective
@@ -28,7 +32,12 @@ This is a learning project. I want to understand and implement every component i
 
 Keep model identifiers configurable through environment variables. Verify package compatibility and current official APIs before installing dependencies.
 
-## Current task: Phase 00 only
+## Original setup task: Phase 00
+
+This section records the initial scaffold requirements. The user has since
+authorized incremental indexing, retrieval, input guardrails, prompt preparation
+and citation validation. See the [handoff](docs/project-handoff.md) for the
+current implementation and the next planned step.
 
 Inspect the existing repository and initialize the project with the following structure:
 
@@ -105,6 +114,6 @@ Use LangGraph for conditional workflow execution and a maximum of three retries 
 - Preserve unrelated existing files.
 - Never hardcode API keys.
 - Report errors and test failures accurately.
-- Stop after completing Phase 00.
+- Stop at the current authorized checkpoint; continue only when explicitly requested.
 
 At the end, provide a summary of created files, installed dependencies, executed commands, verification results and the next learning task.
