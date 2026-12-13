@@ -1,0 +1,73 @@
+"""Check embedding configuration and the example without downloading a model."""
+
+import socket
+from unittest.mock import Mock
+
+import pytest
+from langchain_core.documents import Document
+from pydantic import ValidationError
+
+from company_rag import embeddings
+from company_rag.config import EmbeddingSettings
+
+
+@pytest.fixture(autouse=True)
+def isolate_settings_and_network(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("EMBEDDING_MODEL", raising=False)
+
+    def deny_network(*args, **kwargs):
+        raise AssertionError("Embedding tests must not use the network")
+
+    monkeypatch.setattr(socket.socket, "connect", deny_network)
+    monkeypatch.setattr(socket.socket, "connect_ex", deny_network)
+    monkeypatch.setattr(socket, "create_connection", deny_network)
+
+
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_embedding_model_is_required(monkeypatch, value):
+    if value is not None:
+        monkeypatch.setenv("EMBEDDING_MODEL", value)
+    with pytest.raises(ValidationError):
+        EmbeddingSettings()
+
+
+def test_embedding_settings_load_dotenv_and_environment(monkeypatch, tmp_path):
+    (tmp_path / ".env").write_text("EMBEDDING_MODEL=test-from-file\n", encoding="utf-8")
+    assert EmbeddingSettings().embedding_model == "test-from-file"
+    monkeypatch.setenv("EMBEDDING_MODEL", "test-from-environment")
+    assert EmbeddingSettings().embedding_model == "test-from-environment"
+
+
+def test_example_uses_configured_model_and_embeds_document_chunks(monkeypatch):
+    monkeypatch.setenv("EMBEDDING_MODEL", "test-embedding-model")
+    constructor = Mock()
+    model = constructor.return_value
+    expected_vectors = [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]
+    model.embed_documents.return_value = expected_vectors
+    monkeypatch.setattr(embeddings, "HuggingFaceEmbeddings", constructor)
+
+    documents = [Document(page_content="A complete synthetic page", metadata={"page": 0})]
+    chunks = [
+        Document(page_content="First synthetic chunk", metadata={"page": 0}),
+        Document(page_content="Second synthetic chunk", metadata={"page": 0}),
+    ]
+    loader = Mock(return_value=documents)
+    splitter = Mock(return_value=chunks)
+    monkeypatch.setattr(embeddings, "load_pdf", loader)
+    monkeypatch.setattr(embeddings, "split_chunks", splitter)
+
+    result = embeddings.main()
+
+    constructor.assert_called_once_with(
+        model_name="test-embedding-model",
+        model_kwargs={"device": "cpu"},
+        encode_kwargs={"normalize_embeddings": True},
+    )
+    loader.assert_called_once_with("policies/security_policy.pdf")
+    splitter.assert_called_once_with(documents)
+    model.embed_documents.assert_called_once_with(
+        ["First synthetic chunk", "Second synthetic chunk"]
+    )
+    model.embed_query.assert_not_called()
+    assert result == expected_vectors
