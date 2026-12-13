@@ -6,6 +6,17 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+class InputGuardrailSettings(BaseSettings):
+    """Question limits, independent of model credentials."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
+
+    max_question_length: int = Field(default=2000, ge=1)
+
+
+
 class EmbeddingSettings(BaseSettings):
     """Embedding configuration, independent of Gemini and Qwen credentials."""
 

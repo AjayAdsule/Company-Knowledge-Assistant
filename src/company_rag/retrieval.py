@@ -1,9 +1,11 @@
 from qdrant_client import QdrantClient
 
 from company_rag.embeddings import create_embeddings
+from company_rag.input_guardrails import validate_question
 
 
 def retrieve_chunks(question: str):
+    question = validate_question(question)
     client = QdrantClient(url="http://localhost:6333")
     try:
         embedding = create_embeddings()
