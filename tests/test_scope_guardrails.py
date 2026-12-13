@@ -1,6 +1,8 @@
 """Exercise screening and retrieval gating without model or database calls."""
 
+import runpy
 import socket
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -201,3 +203,17 @@ def test_disabled_gemini_cannot_be_used_as_classifier(monkeypatch):
     with pytest.raises(GuardrailError):
         scope_guardrails.guard_question("What is the security policy?")
     build.assert_not_called()
+
+
+def test_prompt_shows_fixed_rejection_without_context(monkeypatch, capsys):
+    mock_classifier(monkeypatch, {"decision": "out_of_scope", "reason": "Do not display this"})
+    client = Mock()
+    monkeypatch.setattr(retrieval, "QdrantClient", client)
+    monkeypatch.setattr("builtins.input", lambda _: "Who won the cricket match?")
+    script = Path(__file__).resolve().parents[1] / "src" / "company_rag" / "prompts.py"
+    with pytest.raises(SystemExit, match="supported company policies"):
+        runpy.run_path(str(script), run_name="__main__")
+    client.assert_not_called()
+    output = capsys.readouterr().out
+    assert "SYSTEM:" not in output
+    assert "HUMAN:" not in output
