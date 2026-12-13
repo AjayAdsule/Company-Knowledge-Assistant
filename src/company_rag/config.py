@@ -6,6 +6,21 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+class GuardrailSettings(BaseSettings):
+    """Select a separate classifier model without guessing a model ID."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        str_strip_whitespace=True,
+        hide_input_in_errors=True,
+    )
+
+    guardrail_provider: Literal["gemini", "qwen"] = "qwen"
+    guardrail_model: str = Field(min_length=1)
+
+
 class InputGuardrailSettings(BaseSettings):
     """Question limits, independent of model credentials."""
 
@@ -14,7 +29,6 @@ class InputGuardrailSettings(BaseSettings):
     )
 
     max_question_length: int = Field(default=2000, ge=1)
-
 
 
 class EmbeddingSettings(BaseSettings):
