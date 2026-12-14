@@ -77,15 +77,43 @@ def generate_answer(question: str) -> Answer:
     context = build_context(chunks)
     message = answer_prompt.invoke({"question": question, "context": context})
 
+    stage = "model setup"
     try:
         model = build_model(Settings())
+        stage = "structured-output setup"
         structured_model = model.with_structured_output(Answer, method="function_calling")
-        generated_answer = Answer.model_validate(structured_model.invoke(message))
-    except Exception:
+        stage = "request or structured-output parsing"
+        result = structured_model.invoke(message)
+        stage = "answer schema validation"
+        generated_answer = Answer.model_validate(result)
+    except Exception as exc:
         # Do not expose raw provider errors, model output or request credentials.
+        detail = type(exc).__name__
+        if stage == "answer schema validation" and isinstance(exc, ValidationError):
+            if result is None:
+                detail += "; no structured answer returned"
+            else:
+                # Report only our known field names, never values or arbitrary model keys.
+                fields = sorted(
+                    {
+                        error["loc"][0]
+                        for error in exc.errors(include_input=False, include_url=False)
+                        if error["loc"] and error["loc"][0] in {"answer", "citations"}
+                    }
+                )
+                if fields:
+                    detail += f"; missing or invalid fields: {', '.join(fields)}"
+            raise AnswerGenerationError(
+                f"Answer generation failed during {stage} ({detail}). "
+                "The model must return an Answer with answer and citations fields, "
+                "including empty citations when evidence is insufficient."
+            ) from None
+        status = getattr(exc, "status_code", None)
+        if type(status) is int and 100 <= status <= 599:
+            detail += f", HTTP {status}"
         raise AnswerGenerationError(
-            "Answer generation failed or returned invalid structured output. "
-            "Check the selected model, credentials and function-calling support."
+            f"Answer generation failed during {stage} ({detail}). "
+            "Check the selected model, credentials, endpoint, quota and function-calling support."
         ) from None
 
     checked = validate_citations(generated_answer, chunks)

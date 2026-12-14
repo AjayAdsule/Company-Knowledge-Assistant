@@ -77,6 +77,8 @@ def test_generate_answer_uses_retrieved_context_and_validates_citations(dependen
     dependencies.structured.invoke.assert_called_once()
     messages = dependencies.structured.invoke.call_args.args[0].to_messages()
     assert messages[0].type == "system"
+    assert "Still use the Answer schema; do not switch to plain text." in messages[0].content
+    assert "empty list" in messages[0].content
     assert "What is the minimum password length?" in messages[1].content
     assert "Source: policies/security_policy.pdf\nPage: 1" in messages[1].content
     assert dependencies.chunks[0].payload["text"] in messages[1].content
@@ -137,14 +139,61 @@ def test_answer_model_errors_are_redacted_and_not_retried(dependencies, stage):
         generation.generate_answer("What is the password policy?")
     assert "test-secret" not in str(caught.value)
     assert "private provider response" not in str(caught.value)
+    expected_stage = {
+        "construction": "model setup",
+        "binding": "structured-output setup",
+        "request": "request or structured-output parsing",
+    }[stage]
+    assert f"during {expected_stage} (RuntimeError)" in str(caught.value)
     assert dependencies.structured.invoke.call_count <= 1
+
+
+@pytest.mark.parametrize("status", [400, 401, 404, 429, 500, "test-secret", None, True, 999])
+def test_answer_error_reports_only_valid_http_status(dependencies, status, monkeypatch, capsys):
+    error = RuntimeError("test-secret: private provider response")
+    error.status_code = status
+    dependencies.structured.invoke.side_effect = error
+    monkeypatch.setattr("builtins.input", lambda _: "What is the password policy?")
+
+    assert generation.main() == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "request or structured-output parsing (RuntimeError" in output.err
+    if type(status) is int and 100 <= status <= 599:
+        assert f"HTTP {status}" in output.err
+    else:
+        assert "HTTP" not in output.err
+    assert "test-secret" not in output.err
+    assert "private provider response" not in output.err
+    dependencies.structured.invoke.assert_called_once()
 
 
 @pytest.mark.parametrize("response", [None, {}, "A plain text answer"])
 def test_malformed_structured_answer_is_rejected(dependencies, response):
     dependencies.structured.invoke.return_value = response
-    with pytest.raises(generation.AnswerGenerationError):
+    with pytest.raises(generation.AnswerGenerationError, match="answer schema validation"):
         generation.generate_answer("What is the password policy?")
+
+
+@pytest.mark.parametrize(
+    ("response", "diagnostic"),
+    [
+        (None, "no structured answer returned"),
+        ({}, "missing or invalid fields: answer, citations"),
+        (
+            {"answer": "test-secret", "citations": "private provider response"},
+            "missing or invalid fields: citations",
+        ),
+    ],
+)
+def test_schema_diagnostic_reports_shape_without_values(dependencies, response, diagnostic):
+    dependencies.structured.invoke.return_value = response
+    with pytest.raises(generation.AnswerGenerationError) as caught:
+        generation.generate_answer("What is the mileage rate?")
+    assert diagnostic in str(caught.value)
+    assert "test-secret" not in str(caught.value)
+    assert "private provider response" not in str(caught.value)
+    dependencies.structured.invoke.assert_called_once()
 
 
 def test_uncited_model_claim_is_replaced_with_insufficient_context(dependencies):
