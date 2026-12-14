@@ -1,6 +1,6 @@
 # Company Knowledge Assistant: progress and file-by-file guide
 
-Last reviewed: 2026-12-13. This is the starting document for our next session.
+Last reviewed: 2026-12-14. This is the starting document for our next session.
 
 For diagrams followed by file/function explanations, read [flow.md](flow.md).
 
@@ -10,14 +10,15 @@ We can index one PDF, retrieve policy chunks, screen user questions and build a
 prompt from real retrieved text. We have also written the answer schema and
 citation-validation functions.
 
-**We have not connected the live answer-generation call yet.**
+**Answer-generation orchestration is implemented and tested offline. The user
+also verified a live password-policy answer with the correct page-1 citation.**
 `uv run python -m company_rag.prompts` currently prints the prepared SYSTEM and
 HUMAN messages. It calls the classifier model to screen the question, but does
 not call a model to answer it.
 
-The next implementation step is `generate_answer(question) -> Answer` in
-`answer_generation.py`. Its intended behavior is described in section 10. Do not
-assume it already exists.
+`generate_answer(question) -> Answer` now exists in `answer_generation.py`.
+Run that module to ask a question and request a checked JSON answer. The existing
+`prompts` command still previews messages without requesting an answer.
 
 We are learning incrementally. Explain the purpose of each small change before
 moving on; avoid implementing the remaining application in one step.
@@ -247,8 +248,8 @@ command, not yet a live answer-generation command.
 
 ### `answer_generation.py`: answer format and citation membership checks
 
-Currently this file contains schemas and validation helpers, not a live Qwen
-answer-generation function:
+This file contains schemas, citation validation and the answer-generation
+orchestration using the configured chat provider:
 
 | Name | Purpose |
 | --- | --- |
@@ -257,6 +258,8 @@ answer-generation function:
 | `CitationValidationError` | Signal invalid retrieved metadata or a citation outside the allowlist |
 | `build_citation_allowlist(chunks)` | Build the allowed source/page pairs from actual retrieved points |
 | `validate_citations(answer, chunks)` | Revalidate the answer schema, check its citations and return the checked Answer |
+| `generate_answer(question)` | Validate locally, retrieve through existing guardrails, build the prompt, request one structured Answer and validate citations |
+| `main()` | Read a question and print JSON only after schema/citation checks; print safe errors on failure |
 
 Example: if retrieval supplied `security_policy.pdf`, stored page index `2`,
 the allowlist contains `(security_policy.pdf, 3)`. A citation to that exact pair
@@ -269,8 +272,12 @@ its text. The helper also allows empty citations; it does not determine whether
 that answer is an appropriate insufficient-evidence response. Those checks
 remain future work.
 
-The main block validates a synthetic answer against synthetic retrieved
-metadata and prints JSON. It does not call Qwen or Qdrant.
+The main block is now interactive and calls `generate_answer()`. This can make
+live classifier and answer-model requests and query Qdrant. Empty retrieval
+returns a fixed insufficient-context Answer without constructing an answer
+model. An uncited model answer is also replaced with that fixed response; invalid
+citations cause failure. Raw provider errors and model output are not displayed
+on failure. No judge, retries, streaming or factual-support checks were added.
 
 ### `config.py`: read environment settings
 
@@ -345,6 +352,7 @@ not application source. `.gitkeep` retains an otherwise empty directory in Git.
 | `test_scope_guardrails.py` | Structured decisions, rejection routing, failure handling and redacted diagnostics |
 | `test_prompts.py` | Context formatting, page conversion and printing one completed message pair |
 | `test_answer_generation.py` | Answer schema, exact citation pairs, malformed metadata and invalid citations |
+| `test_answer_orchestration.py` | Mocked retrieval/model flow, empty-context and uncited-answer fallback, malformed responses, provider failures and safe CLI output |
 
 The classifier tests simulate decisions; they do not establish the classification
 accuracy of the real model. Existing checks are not complete test coverage for
@@ -365,7 +373,7 @@ every loader/indexer failure mode. Unit tests require no live LLM calls.
 | Prompt assembly | User confirmed real context, correct displayed pages and one message pair |
 | Input screening | User confirmed rejection of an employee-DB-access request; a policy question proceeded to retrieval |
 | Answer schemas / citation allowlist | Implemented and checked offline |
-| Live generated answers | Not implemented |
+| Live generated answers | User verified a password-policy answer with a citation to `policies/security_policy.pdf`, page 1 |
 
 Retrieval examples from the user's manual runs:
 
@@ -379,6 +387,18 @@ Retrieval examples from the user's manual runs:
 Lower-ranked results sometimes contained headers or unrelated text. We verified
 useful top results, not that every top-three result is relevant. A permitted
 question about leave allowances can still have no answer in the security PDF.
+
+On 2026-12-14, the user ran `uv run python -m company_rag.answer_generation`
+and asked how many characters a password should have. The generated answer stated
+at least 14 characters, mandatory MFA for internal accounts and no password
+sharing, citing `policies/security_policy.pdf`, page 1. These statements match
+the previously inspected policy passage. This is one successful manual example,
+not evidence that all generated answers are supported or safe.
+
+A normal successful run makes one live classifier request and one live answer
+request. Embedding inference runs locally; retrieval queries the local Qdrant
+server. Rejection stops before the answer-model request, and empty retrieval
+skips that request too. Provider requests may incur charges.
 
 ## 7. Common problems we encountered
 
@@ -420,7 +440,7 @@ uv run ruff format --check .
 | `uv run python scripts/inspect_qdrant.py` | Read one vector, metadata, configuration and count; no database writes |
 | `uv run python -m company_rag.retrieval` | Live classifier, local embedding and Qdrant search for the demo question |
 | `uv run python -m company_rag.prompts` | Interactive question; live classifier, retrieval and prompt preview |
-| `uv run python -m company_rag.answer_generation` | Offline synthetic schema/citation demonstration; no live answer call |
+| `uv run python -m company_rag.answer_generation` | Interactive live classifier + retrieval + structured answer generation; schema/citation-checked JSON output |
 
 Qdrant must already be running for indexing, inspection and retrieval. The
 dashboard is `http://localhost:6333/dashboard`. Preserve the existing container,
@@ -431,21 +451,22 @@ requirement rather than creating unrelated containers.
 
 ## 9. Last verification and current working-tree state
 
-Verified for this handoff on 2026-12-13:
+Verified for the answer-generation update on 2026-12-14:
 
 ```text
 uv sync: Resolved 119 packages; Checked 97 packages
-uv run pytest: 97 passed in 0.89s
+uv run pytest: 116 passed in 1.19s
 uv run ruff check .: All checks passed!
-uv run ruff format --check .: 25 files already formatted
+uv run ruff format --check .: 28 files already formatted
 ```
 
 These were offline/mocked application tests; no live classifier call, model
 download, Qdrant mutation or answer-generation request was made during this
 handoff. Manual live observations above are attributed to the user's runs.
 
-The user previously committed an indexing checkpoint. More recent guardrails,
-prompt/schema/tests and documentation include modified or untracked files.
+The user committed five focused checkpoints for input validation, classification,
+prompts, citation schemas and documentation. The latest answer-generation work
+and associated tests/documentation may be modified or untracked.
 Check `git status --short` before making another commit. This handoff does not
 stage, commit or push changes, and does not copy credentials into documentation.
 
@@ -454,8 +475,7 @@ stage, commit or push changes, and does not copy credentials into documentation.
 Read this file, inspect the current files and Git diff, and confirm the user's
 next request before implementing more functionality.
 
-The next planned small step is to connect live answer generation in
-`answer_generation.py`:
+The following orchestration is now implemented in `answer_generation.py`:
 
 ```text
 generate_answer(question)
@@ -466,13 +486,19 @@ generate_answer(question)
     → construct the selected chat model with the existing settings/factory
     → request structured output matching Answer
     → validate_citations(answer, chunks)
-    → display only after the required checks pass
+    → no citations: return the fixed insufficient-context response
+    → display only after schema and citation checks pass
 ```
 
-Start with mocked tests for this orchestration, including invalid citations and
-provider failures. Do not bypass classification, repeat indexing for each
+Mocked tests for this orchestration pass, including invalid citations and
+provider failures. The first manual answer-generation check succeeded in the
+user's terminal, as recorded above. Next session, review the current code and
+agree on the next small output-validation step: citation membership alone does
+not establish factual support, access authorization or sensitive-data handling.
+Do not bypass classification, repeat indexing for each
 question, invent model IDs or print unvalidated streamed output. Structured
-output API support must be checked for the actual chosen answer model.
+output API support must be verified for the actual chosen answer model. No live
+answer-generation request was made by the assistant during implementation.
 
 The full output-guardrail layer is not complete: citation membership does not
 check factual support, sensitive data or independent access rights. Backend

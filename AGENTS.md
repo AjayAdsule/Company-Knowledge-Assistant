@@ -3,9 +3,11 @@
 Read [docs/project-handoff.md](docs/project-handoff.md) when resuming this project.
 The user has explicitly authorized incremental work beyond Phase 00: PDF indexing
 and retrieval, input validation and scope/injection screening, prompt preparation,
-and answer schemas/citation validation. Live answer-generation integration is the
-next planned step, not yet implemented; wait for the user's next explicit request
-before continuing it or other phases. Teach each small step and preserve unrelated
+and structured answer generation with citation validation. The user has now
+authorized and received the live answer-generation integration; offline tests
+pass and the user verified a live password-policy answer with a page-1 citation. Wait for
+the user's next explicit request before adding further phases or safeguards.
+Teach each small step and preserve unrelated
 files. Never commit credentials or
 private company documents. Use Python 3.12, uv, src layout, Ruff and pytest.
 Run `uv sync`, `uv run pytest`, `uv run ruff check .` and

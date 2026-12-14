@@ -1,3 +1,5 @@
+"""This file generate prompt in system and human"""
+
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import ValidationError
 

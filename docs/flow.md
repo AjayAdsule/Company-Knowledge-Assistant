@@ -5,8 +5,11 @@ does. Full progress and session-resume instructions are in
 [project-handoff.md](project-handoff.md).
 
 **Current state:** PDF indexing, retrieval, input screening and prompt preview
-work. Answer schemas and citation-checking functions exist. The live model call
-that generates an answer has not been connected yet.
+work. Answer-generation orchestration is now connected to schema/citation checks
+and tested offline. The user verified a live password-policy answer with a
+matching source/page citation on 2026-12-14.
+The `prompts` command remains a preview; the `answer_generation` command asks for
+an answer.
 
 ## 1. Complete picture
 
@@ -43,15 +46,17 @@ flowchart TD
     DB --> SEARCH
     SEARCH --> CONTEXT --> PROMPT
 
-    ANSWER["PLANNED: answer_generation.py<br/>Call chat model with structured Answer output"]
-    CHECK["answer_generation.py<br/>Schema + validate_citations<br/>Helpers exist; orchestration is not connected"]
-    DISPLAY["PLANNED: display only after required output checks"]
-    PROMPT -.-> ANSWER -.-> CHECK -.-> DISPLAY
+    ANSWER["Separate answer_generation.py command<br/>Reuses context/prompt and calls the answer model"]
+    CHECK["answer_generation.py<br/>Schema + validate_citations"]
+    DISPLAY["Display checked JSON<br/>Full evidence/access/sensitive-data checks remain pending"]
+    PROMPT -.->|"Prompt preparation reused by answer command"| ANSWER
+    ANSWER --> CHECK --> DISPLAY
 ```
 
-Solid arrows show the current processing paths. Dashed arrows show the planned
-live-answer path. The source code uses a local CLI, not a web upload screen or
-API server.
+Solid arrows show processing paths. The dashed connection shows shared prompt
+preparation: running the preview does not automatically call the answer model.
+Run `uv run python -m company_rag.answer_generation` for the interactive answer
+path. The source code uses a local CLI, not a web upload screen or API server.
 
 ## 2. PDF preparation and indexing: files below this flow
 
@@ -296,28 +301,39 @@ placeholders. The main block then prints one SYSTEM and one HUMAN message.
 **This is where the current command ends.** The classifier has made a live call,
 but no model has generated a policy answer yet.
 
-## 4. Answer generation and output checks: next planned flow
+## 4. Answer generation and output checks: implemented orchestration
+
+Command: `uv run python -m company_rag.answer_generation`. This now makes live
+classifier and answer-model requests where needed, and can incur provider charges.
 
 ```mermaid
 flowchart TD
-    A["PLANNED: generate_answer in answer_generation.py"]
+    A["generate_answer in answer_generation.py<br/>Validate the question locally"]
     B["retrieval.py: retrieve_chunks<br/>Existing input guardrails run here"]
     C{"Any chunks?"}
-    D["PLANNED: fixed insufficient-context Answer<br/>No answer-model request"]
+    D["Fixed insufficient-context Answer"]
     E["prompts.py<br/>build_context + answer_prompt"]
     F["cli.py: build_model<br/>config.py: Settings"]
-    G["PLANNED: model.with_structured_output<br/>Request Answer schema"]
-    H["answer_generation.py<br/>validate_citations helper already exists"]
+    G["model.with_structured_output<br/>One answer-model request"]
+    H["answer_generation.py<br/>Schema validation + validate_citations"]
     I["PLANNED: remaining evidence, access<br/>and sensitive-data output checks"]
-    J["PLANNED: display checked JSON answer"]
-    A -.-> B -.-> C
-    C -.->|No| D
-    C -.->|Yes| E -.-> F -.-> G -.-> H -.-> I -.-> J
+    J["main: display checked JSON answer"]
+    K{"Any citations?"}
+    X["Stop on provider, schema or citation failure<br/>Do not display the rejected answer"]
+    A --> B --> C
+    C -->|"No: skip answer-model request"| D --> J
+    C -->|Yes| E --> F --> G --> H --> K
+    G -->|Failure| X
+    H -->|Failure| X
+    K -->|No| D
+    K -->|Yes| J
+    H -.->|"Future additional checks"| I
 ```
 
-This diagram describes the intended orchestration, not an implemented callable
-path. The next requested coding step can connect the live model call and the
-existing validation helpers incrementally, with mocked tests first.
+This callable path is verified with mocked dependencies and one successful
+live password-policy example reported by the user. Only the dashed evidence/access/sensitive-data checks
+remain future work. The existing model constructor has zero integration retries;
+no judge, retry loop or streaming was added.
 
 ### What already exists in `answer_generation.py`
 
@@ -330,6 +346,8 @@ existing validation helpers incrementally, with mocked tests first.
 | `CitationValidationError` | Error raised when citation membership cannot be established |
 | `build_citation_allowlist(chunks)` | Builds allowed source/page pairs from actual retrieved points |
 | `validate_citations(answer, chunks)` | Rechecks the schema and rejects citations outside those pairs |
+| `generate_answer(question)` | Retrieves through the input guardrails, prepares messages, requests one structured answer and checks citations |
+| `main()` | Interactive question input, safe failure messages and checked JSON output |
 
 Example: retrieval returned `policy.pdf`, page 1. The allowlist contains
 `("policy.pdf", 1)`. Citing `policy.pdf`, page 9 fails. Citing `other.pdf`, page 1
@@ -338,8 +356,10 @@ also fails. The filename and page must match as a pair.
 This does not check whether the answer agrees with the cited text. It also does
 not perform authorization or sensitive-data detection. Empty citations are
 allowed by the schema; the helper does not decide whether an insufficient-context
-answer is appropriate. The file's current main block runs only a synthetic
-schema/citation demonstration, without Qdrant or a live answer model.
+answer is appropriate. The orchestration replaces any uncited model response with
+a fixed insufficient-context Answer, rather than displaying arbitrary uncited
+claims. Its main block now runs the interactive answer path instead of the old
+synthetic demonstration.
 
 ## 5. Supporting files used across these flows
 
@@ -402,8 +422,8 @@ Closest stored chunks, including the password rule
 Reference text labeled security_policy.pdf, displayed page 1
     ↓ prompts.py: answer_prompt.invoke
 SYSTEM rules + HUMAN question/context, printed once
-    ↓ next planned step
-Chat model generates Answer; validate citations before displaying
+    ↓ for an answer, use the separate answer_generation command
+Chat model generates Answer; validate schema and citations before displaying
 ```
 
 No document reload happens in the second flow. The stored PDF text supplies the
@@ -415,12 +435,13 @@ different jobs even if they use the same provider.
 - Working: one-PDF indexing, stable IDs for unchanged input, stored-vector
   inspection, top-three retrieval, local input validation, model-based screening,
   dynamic context and prompt preview.
-- Implemented separately: Answer/Citation schemas and citation allowlist checks.
-- Pending: live answer-generation orchestration, complete output guardrails and
+- Implemented: answer-generation orchestration, Answer/Citation schemas and
+  citation allowlist checks. The user verified one live password-policy answer.
+- Pending: complete output guardrails and
   independent backend authorization. No API server, UI or judge/retry graph yet.
-- Latest verification recorded in the handoff: 97 offline tests passed; sync,
-  lint and full formatting passed. Live behavior was observed in the user's
-  terminal, not inferred from mocked tests.
+- Latest verification recorded in the handoff: 116 offline tests passed; sync,
+  lint and full formatting passed. Earlier retrieval/classifier live behavior was
+  observed in the user's terminal, not inferred from mocked tests.
 
 Resume by reading this diagram guide and [project-handoff.md](project-handoff.md),
 then inspecting the current code before starting the next small step.
