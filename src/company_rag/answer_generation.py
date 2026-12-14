@@ -1,9 +1,17 @@
-"""Answer schemas and citation checks; no live answer-generation call yet."""
+"""Generate a structured policy answer and validate its citation references."""
 
+import sys
 from collections.abc import Sequence
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from qdrant_client.models import ScoredPoint
+
+from company_rag.cli import build_model
+from company_rag.config import Settings
+from company_rag.input_guardrails import validate_question
+from company_rag.prompts import answer_prompt, build_context
+from company_rag.retrieval import retrieve_chunks
+from company_rag.scope_guardrails import GuardrailError
 
 
 class Citation(BaseModel):
@@ -24,6 +32,13 @@ class Answer(BaseModel):
 
 class CitationValidationError(ValueError):
     """Citation membership cannot be established from the retrieved metadata."""
+
+
+class AnswerGenerationError(RuntimeError):
+    """The answer model failed or did not return a valid structured answer."""
+
+
+INSUFFICIENT_CONTEXT = "The supplied context does not answer this question."
 
 
 def build_citation_allowlist(chunks: Sequence[ScoredPoint]) -> set[tuple[str, int]]:
@@ -50,19 +65,59 @@ def validate_citations(answer: Answer, chunks: Sequence[ScoredPoint]) -> Answer:
     return validated
 
 
-if __name__ == "__main__":
-    # Synthetic retrieved metadata to demonstrate validation without Qdrant or an LLM.
-    chunks = [
-        ScoredPoint(
-            id=1,
-            version=1,
-            score=1.0,
-            payload={"source": "policies/security_policy.pdf", "page": 0},
+def generate_answer(question: str) -> Answer:
+    """Retrieve once, request one structured answer and check citations before returning."""
+    question = validate_question(question)
+    chunks = retrieve_chunks(question)
+    if not chunks:
+        return Answer(answer=INSUFFICIENT_CONTEXT, citations=[])
+
+    # Reject malformed citation metadata before sending context to the answer model.
+    build_citation_allowlist(chunks)
+    context = build_context(chunks)
+    message = answer_prompt.invoke({"question": question, "context": context})
+
+    try:
+        model = build_model(Settings())
+        structured_model = model.with_structured_output(Answer, method="function_calling")
+        generated_answer = Answer.model_validate(structured_model.invoke(message))
+    except Exception:
+        # Do not expose raw provider errors, model output or request credentials.
+        raise AnswerGenerationError(
+            "Answer generation failed or returned invalid structured output. "
+            "Check the selected model, credentials and function-calling support."
+        ) from None
+
+    checked = validate_citations(generated_answer, chunks)
+    if not checked.citations:
+        # Do not display arbitrary uncited model claims as a policy answer.
+        return Answer(answer=INSUFFICIENT_CONTEXT, citations=[])
+    return checked
+
+
+def main() -> int:
+    """Print JSON only after schema and citation checks have completed."""
+    try:
+        question = input("Ask a policy question: ")
+        answer = generate_answer(question)
+    except ValidationError:
+        print(
+            "Invalid question or input settings. Check the question and length limit.",
+            file=sys.stderr,
         )
-    ]
-    example = Answer(
-        answer="Passwords must contain at least 14 characters.",
-        citations=[Citation(source="policies/security_policy.pdf", page=1)],
-    )
-    checked = validate_citations(example, chunks)
-    print(checked.model_dump_json(indent=2))
+        return 2
+    except (GuardrailError, CitationValidationError, AnswerGenerationError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except Exception:
+        print(
+            "Policy retrieval failed. Check the local Qdrant server and embedding configuration.",
+            file=sys.stderr,
+        )
+        return 1
+    print(answer.model_dump_json(indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
