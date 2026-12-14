@@ -5,7 +5,12 @@ The user has explicitly authorized incremental work beyond Phase 00: PDF indexin
 and retrieval, input validation and scope/injection screening, prompt preparation,
 and structured answer generation with citation validation. The user has now
 authorized and received the live answer-generation integration; offline tests
-pass and the user verified a live password-policy answer with a page-1 citation. Wait for
+pass. All five policy PDFs are indexed (33 points on two unchanged-input runs).
+The clarified structured-answer prompt passed a six-question manual regression
+round, including insufficient-evidence abstention. Earlier schema errors remain
+recorded in docs/baseline-results.md. The next agreed learning topic is backend
+authorization, starting with trusted local user context and permission tests;
+it is not implemented yet. The user paused work at this checkpoint. Wait for
 the user's next explicit request before adding further phases or safeguards.
 Teach each small step and preserve unrelated
 files. Never commit credentials or

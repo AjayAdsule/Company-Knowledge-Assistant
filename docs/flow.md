@@ -5,9 +5,10 @@ does. Full progress and session-resume instructions are in
 [project-handoff.md](project-handoff.md).
 
 **Current state:** PDF indexing, retrieval, input screening and prompt preview
-work. Answer-generation orchestration is now connected to schema/citation checks
-and tested offline. The user verified a live password-policy answer with a
-matching source/page citation on 2026-12-14.
+work across all five policy PDFs (33 stored points). Answer generation is
+connected to schema/citation checks and tested offline. The user's six-case live
+regression passed: five policy answers and one insufficient-evidence abstention.
+Earlier errors remain recorded in [baseline-results.md](baseline-results.md).
 The `prompts` command remains a preview; the `answer_generation` command asks for
 an answer.
 
@@ -20,7 +21,7 @@ re-embed the entire PDF.
 ```mermaid
 flowchart TD
     PDF["Place PDF in data/policies/<br/>Manual action: no upload API yet"]
-    START["Run indexing.py<br/>Select PDF and prepare project collection"]
+    START["Run indexing.py<br/>Find policy PDFs and process each one"]
     LOAD["document_loader.py<br/>load_pdf: read pages and metadata"]
     SPLIT["chunking.py<br/>split_chunks: divide page text"]
     EMBED["embeddings.py<br/>create_embeddings + embed_documents"]
@@ -70,15 +71,15 @@ uv run python -m company_rag.indexing
 
 **Folder:** `data/policies/`.
 
-You manually copy a file here. The current script selects
-`policies/security_policy.pdf`; it does not automatically scan all PDFs in the
-folder. There is no upload handler, upload validation endpoint or OCR pipeline.
+You manually copy files here. The current script finds all `*.pdf` files directly
+in this folder, sorts them and processes each one. There is no upload handler,
+upload validation endpoint or OCR pipeline.
 
 ### Step 2 — Start the indexing script
 
 **File:** [indexing.py](../src/company_rag/indexing.py).
 
-Its main block connects to the already-running Qdrant server at
+Its `main()` loads the embedding model once and connects to the already-running Qdrant server at
 `http://localhost:6333`. It creates `company_policies` if missing, configured for
 384-dimensional vectors and cosine similarity. It then starts the document
 processing steps below. Creating a collection prepares the container for points;
@@ -150,7 +151,8 @@ After embedding, this file pairs each chunk with its vector and creates:
 
 `upsert()` runs once after all points are built. An existing ID is replaced;
 a new ID is inserted. Repeating the same unchanged input therefore leaves the
-point count unchanged. Our two indexing runs both reported seven points.
+point count unchanged. The original security-only runs reported seven points;
+two subsequent all-five-policy runs both reported 33 points.
 
 Changed content/chunking can create new IDs. Removing outdated points is not
 implemented. The script also does not yet explicitly validate an existing
@@ -432,16 +434,20 @@ different jobs even if they use the same provider.
 
 ## 7. Current checkpoint and next session
 
-- Working: one-PDF indexing, stable IDs for unchanged input, stored-vector
+- Working: five-policy indexing (33 points), stable IDs for unchanged input, stored-vector
   inspection, top-three retrieval, local input validation, model-based screening,
   dynamic context and prompt preview.
 - Implemented: answer-generation orchestration, Answer/Citation schemas and
-  citation allowlist checks. The user verified one live password-policy answer.
+  citation allowlist checks. The user verified all six manual regression cases
+  with the clarified prompt, including abstention with empty citations.
 - Pending: complete output guardrails and
   independent backend authorization. No API server, UI or judge/retry graph yet.
-- Latest verification recorded in the handoff: 116 offline tests passed; sync,
+- Latest verification recorded in the handoff: 130 offline tests passed; sync,
   lint and full formatting passed. Earlier retrieval/classifier live behavior was
   observed in the user's terminal, not inferred from mocked tests.
+- Next learning topic: trusted local user context and deterministic backend
+  permission checks. The user paused here; this authorization work is not yet
+  implemented. See the handoff before resuming.
 
 Resume by reading this diagram guide and [project-handoff.md](project-handoff.md),
 then inspecting the current code before starting the next small step.

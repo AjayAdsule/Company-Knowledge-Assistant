@@ -6,12 +6,20 @@ For diagrams followed by file/function explanations, read [flow.md](flow.md).
 
 ## 1. Where we stopped
 
-We can index one PDF, retrieve policy chunks, screen user questions and build a
-prompt from real retrieved text. We have also written the answer schema and
-citation-validation functions.
+We can index all five policy PDFs, retrieve policy chunks, screen user questions
+and generate structured answers with schema and citation checks. Two unchanged
+indexing runs each reported 33 stored points.
 
-**Answer-generation orchestration is implemented and tested offline. The user
-also verified a live password-policy answer with the correct page-1 citation.**
+**The user completed a six-question live regression round: five correct policy
+answers with supporting citations and one insufficient-evidence abstention with
+empty citations.** See [baseline-results.md](baseline-results.md) for exact
+questions, outputs, earlier errors and remaining run-metadata fields.
+
+The user paused here. Next agreed learning topic: independent backend
+authorization, beginning with trusted local user context (employee ID and role)
+and explicit permission tests. This has been discussed, not implemented. Wait
+until the user resumes before adding it. Explain why each important concept is
+needed, what problem it solves, where it applies and a concrete example.
 `uv run python -m company_rag.prompts` currently prints the prepared SYSTEM and
 HUMAN messages. It calls the classifier model to screen the question, but does
 not call a model to answer it.
@@ -40,7 +48,7 @@ Command: `uv run python -m company_rag.indexing`
 
 ```mermaid
 flowchart TD
-    A["indexing.py: choose security_policy.pdf"] --> B["document_loader.py: load_pdf"]
+    A["indexing.py: loop over data/policies/*.pdf"] --> B["document_loader.py: load_pdf"]
     B --> C["One Document per nonempty page: text + source + page index"]
     C --> D["chunking.py: split_chunks"]
     D --> E["Smaller Documents retaining source/page metadata"]
@@ -50,10 +58,11 @@ flowchart TD
     H --> I["Qdrant upsert into company_policies"]
 ```
 
-For the PDF used in our exercise:
+For the original security PDF and the completed multi-PDF indexing exercise:
 
 ```text
 security_policy.pdf → 3 nonempty pages → 7 chunks → 7 vectors → 7 stored points
+all 5 policy PDFs → 33 chunks → 33 vectors → 33 stored points on both runs
 ```
 
 Each stored point contains:
@@ -151,7 +160,8 @@ not save vectors to Qdrant. `indexing.py` and `retrieval.py` reuse
 
 ### `indexing.py`: store chunks, vectors and metadata
 
-This is currently a script under a main guard, not a reusable indexing function.
+`main()` finds every `*.pdf` directly in `data/policies/` in sorted order and
+loads the embedding model once. It prints a message and exits if no PDFs exist.
 
 It connects to `http://localhost:6333`, creates `company_policies` if absent with
 384-dimensional cosine vectors, then calls the loader, splitter and embedding
@@ -160,19 +170,21 @@ model. It pairs each chunk with its vector using `zip(..., strict=True)`.
 For each pair it creates a UUID5 from the relative source, page index, chunk
 index and text. It stores the readable text and metadata in the payload. The
 stored `source` is relative even though the loader originally used an absolute
-path. One `upsert()` runs after the point-building loop, then it prints the exact
-collection count and closes the client on normal completion.
+path. One `upsert()` runs per nonempty PDF after its point-building loop. Empty
+chunk lists are skipped. The script prints per-file page/chunk counts and the
+exact collection count, and closes the client in `finally`, including on failure.
 
 Unchanged input produces unchanged IDs, so upsert replaces those points rather
-than adding copies. The user ran it twice and the count stayed at seven.
+than adding copies. The user ran it twice across all five PDFs; both counts
+were 33 (expenses 6, leave 8, onboarding 6, remote work 6, security 7).
 Changed text or chunk boundaries can create new IDs; stale-point removal is not
 implemented. An existing collection's configuration is not explicitly checked
 by this script before reuse. Keep the current model consistent with the stored
 collection.
 
-Only `security_policy.pdf` is indexed by the current script. Other PDFs being in
-`data/policies/` does not automatically index them. Existing collections from
-previous projects were preserved.
+All five policy PDFs are indexed by the current script. Forms and employee
+records are not indexed. Existing collections from previous projects are
+preserved. Indexing partial failures do not roll back earlier PDFs in a run.
 
 ### `input_guardrails.py`: basic validation without a model
 
@@ -329,11 +341,12 @@ or make model requests.
 | `.env.example` | Settings template; do not place real credentials here |
 | `.gitignore` | Exclude secrets, caches, virtual environments and local company documents |
 | `AGENTS.md` | Scope and collaboration rules; points future sessions to this handoff |
-| `data/policies/` | Local policy PDFs; only the security PDF is selected by current indexing code |
+| `data/policies/` | All PDFs directly in this folder are selected by indexing.py |
 | `data/forms/` | Reserved local forms directory |
 | `data/fixtures/` | Reserved synthetic-fixture directory |
 | `scripts/inspect_qdrant.py` | Read-only inspection of one stored vector and its payload |
 | `docs/learning-notes.md` | Indexing observations, manual retrieval results and stored-vector inspection |
+| `docs/baseline-results.md` | Six manual baseline questions, live outputs, earlier failures and prompt regression results |
 | `docs/input-guardrails.md` | Classifier setup, decisions and limitations |
 | `docs/phase-00-verification.md` | Historical setup checks; older failures there do not describe current status |
 | `docs/project-handoff.md` | This progress and file-role guide |
@@ -347,6 +360,7 @@ not application source. `.gitkeep` retains an otherwise empty directory in Git.
 | --- | --- |
 | `test_smoke.py` | Chat settings, provider selection, Gemini switch, CLI success/failure using mocks |
 | `test_embeddings.py` | Embedding settings and the PDF-chunk embedding path with mocked loader, splitter and model |
+| `test_indexing.py` | Mocked multi-PDF processing, distinct stable IDs, repeat upserts and client cleanup |
 | `test_inspect_qdrant.py` | Read-only inspection helper and guaranteed client close using the installed client API as a mock specification |
 | `test_input_guardrails.py` | Type, whitespace and length limits; invalid input stops before model/database work |
 | `test_scope_guardrails.py` | Structured decisions, rejection routing, failure handling and redacted diagnostics |
@@ -367,13 +381,14 @@ every loader/indexer failure mode. Unit tests require no live LLM calls.
 | PDF loading | User observed three nonempty page Documents |
 | Chunking / embeddings | User observed seven chunks and seven 384-dimensional vectors |
 | Qdrant | Existing Docker instance reused; project uses separate `company_policies` collection |
-| Repeat indexing | User ran indexing twice; both exact counts were seven |
+| Repeat indexing | User ran all-five-policy indexing twice; both exact counts were 33 |
 | Stored-point inspection | User inspected one finite 384-dimensional vector with norm 1.000000 and source/page/chunk/text metadata |
 | Retrieval | Answer-bearing chunk ranked first for four manual policy questions |
 | Prompt assembly | User confirmed real context, correct displayed pages and one message pair |
 | Input screening | User confirmed rejection of an employee-DB-access request; a policy question proceeded to retrieval |
 | Answer schemas / citation allowlist | Implemented and checked offline |
 | Live generated answers | User verified a password-policy answer with a citation to `policies/security_policy.pdf`, page 1 |
+| Manual regression | With the clarified prompt, all six cases passed: five supported policy answers and one missing-evidence abstention |
 
 Retrieval examples from the user's manual runs:
 
@@ -436,7 +451,7 @@ uv run ruff format --check .
 | --- | --- |
 | `uv run ruff format src/company_rag` | Format source code; changes whitespace |
 | `uv run company-rag smoke` | Live main-chat connectivity call; can incur charges |
-| `uv run python -m company_rag.indexing` | Embed the selected PDF locally and write points to the project collection |
+| `uv run python -m company_rag.indexing` | Embed all policy PDFs locally and upsert points into the project collection |
 | `uv run python scripts/inspect_qdrant.py` | Read one vector, metadata, configuration and count; no database writes |
 | `uv run python -m company_rag.retrieval` | Live classifier, local embedding and Qdrant search for the demo question |
 | `uv run python -m company_rag.prompts` | Interactive question; live classifier, retrieval and prompt preview |
@@ -451,7 +466,7 @@ requirement rather than creating unrelated containers.
 
 ## 9. Last verification and current working-tree state
 
-Verified for the answer-generation update on 2026-12-14:
+Previous answer-generation checkpoint (superseded by the current verification below):
 
 ```text
 uv sync: Resolved 119 packages; Checked 97 packages
@@ -464,11 +479,25 @@ These were offline/mocked application tests; no live classifier call, model
 download, Qdrant mutation or answer-generation request was made during this
 handoff. Manual live observations above are attributed to the user's runs.
 
-The user committed five focused checkpoints for input validation, classification,
-prompts, citation schemas and documentation. The latest answer-generation work
-and associated tests/documentation may be modified or untracked.
-Check `git status --short` before making another commit. This handoff does not
-stage, commit or push changes, and does not copy credentials into documentation.
+Current pause checkpoint: `uv sync` succeeded, 130 offline tests passed in 1.22s,
+Ruff lint passed and formatting reported 30 files already formatted. Tests did
+not call live APIs or download models. `git diff --check` also passed.
+
+The current changes improve safe answer diagnostics and clarify the structured
+abstention prompt, with tests and baseline documentation. Earlier multi-PDF
+indexing is already committed as `6db09b6`. Focused local commits are requested;
+verify their actual result and `git status` when resuming. No push is requested.
+The assistant's staging attempt failed with `Operation not permitted` when
+creating `.git/index.lock`; no commit was created by the assistant. Files remain
+saved in the working tree. Run these focused commits locally if still needed:
+
+```sh
+git add src/company_rag/answer_generation.py src/company_rag/prompts.py tests/test_answer_orchestration.py
+git commit -m "fix(answers): clarify structured abstention and expose safe diagnostics"
+
+git add AGENTS.md docs/baseline-results.md docs/project-handoff.md docs/flow.md
+git commit -m "docs(project): save baseline results and authorization handoff"
+```
 
 ## 10. Exactly where to continue next time
 
@@ -492,9 +521,25 @@ generate_answer(question)
 
 Mocked tests for this orchestration pass, including invalid citations and
 provider failures. The first manual answer-generation check succeeded in the
-user's terminal, as recorded above. Next session, review the current code and
-agree on the next small output-validation step: citation membership alone does
-not establish factual support, access authorization or sensitive-data handling.
+user's terminal, as recorded above. Subsequent baseline runs exposed six errored
+attempts across B01, B04 and B06. The answer schema rejected invalid results;
+their exact causes were not established. Safe diagnostics now identify the stage,
+exception type, HTTP status if present, and missing/invalid known schema fields
+without exposing model values. The prompt now explicitly requires the Answer
+schema even when evidence is insufficient. A live six-case regression passed
+after that change; this does not prove intermittent errors are eliminated.
+
+Next session, start with backend authorization: a Pydantic user-context schema
+containing an employee ID and role, supplied by a trusted local test session,
+then deterministic permission checks and denied-access tests. A claim such as
+"I am HR" inside a question must never set the role. Employees can access their
+own leave records; HR can access all leave records. Policy guidance is separate
+from access to actual records. Check the fixture access rules before encoding
+permissions. Do not build employee-database tools or an API in this first step.
+The user has paused; do not implement this until they resume.
+
+Citation membership alone does not establish factual support, access
+authorization or sensitive-data handling.
 Do not bypass classification, repeat indexing for each
 question, invent model IDs or print unvalidated streamed output. Structured
 output API support must be verified for the actual chosen answer model. No live
