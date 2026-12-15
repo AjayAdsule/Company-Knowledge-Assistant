@@ -1,8 +1,21 @@
 # Company Knowledge Assistant: progress and file-by-file guide
 
-Last reviewed: 2026-12-14. This is the starting document for our next session.
+Last reviewed: 2026-12-15. This is the starting document for our next session.
 
 For diagrams followed by file/function explanations, read [flow.md](flow.md).
+
+**Paused at the user's request on 2026-12-15.** The current checkpoint is safe
+terminal model-call logging with automatic colors, following a verified
+own-balance tool execution. No further functionality should be added until the
+user resumes. The weather exercise remains paused and unchanged.
+
+Next session: return to the company project and teach the ToolMessage round trip.
+First preserve the original AIMessage, tool-call ID and message history (the
+current preview deliberately returns only name/args). Then, when requested,
+attach the authorized validated balance to a matching ToolMessage, make the
+second model request and validate the final answer before display. Explain that
+this sends the balance to the configured provider. Do not fold in authentication,
+combined routing, PostgreSQL, retries or agents as part of that small step.
 
 ## 1. Where we stopped
 
@@ -15,11 +28,63 @@ answers with supporting citations and one insufficient-evidence abstention with
 empty citations.** See [baseline-results.md](baseline-results.md) for exact
 questions, outputs, earlier errors and remaining run-metadata fields.
 
-The user paused here. Next agreed learning topic: independent backend
-authorization, beginning with trusted local user context (employee ID and role)
-and explicit permission tests. This has been discussed, not implemented. Wait
-until the user resumes before adding it. Explain why each important concept is
-needed, what problem it solves, where it applies and a concrete example.
+The user resumed and began independent backend authorization. A standalone
+`UserContext` schema and `authorize_leave_read()` helper now exist in
+`authorization.py`, with 22 offline permission tests. See
+[authorization.md](authorization.md) for purpose, examples and boundaries.
+Employees may read their own leave records; HR may read all leave records.
+`session.py` now completes the user's demo CSV lookup: `load_demo_user()` returns
+the selected fixture ID and stored role. Its CLI defaults to the user's E002
+demo choice or accepts an explicit ID. This is not authentication. There is no
+authenticated-session resolver. `leave_balances.py` now provides
+`get_leave_balance(user, target_id)`, calling authorization before opening its
+CSV balance source and returning only validated remaining days plus provenance.
+Its separate CLI uses demo identity and does not change policy answer generation.
+`tools.py` now defines `create_leave_balance_tool(user)`, returning the
+`get_my_leave_balance` tool. Its empty Pydantic input schema rejects extra fields;
+the closure uses the backend user and always targets that user's own ID. It
+calls the existing authorized reader. Thirteen local tests cover schema,
+user isolation, HR own-record scope, invalid contexts and error propagation.
+`tool_preview.py` now adds a separate model-binding/selection exercise. It binds
+only the own-balance tool to the configured Gemini/Qwen model, validates one
+proposed name with empty arguments, and displays checked selection metadata with
+`executed=false`. It never invokes the tool or reads a balance. The demo identity
+loader still reads the local fixture for ID/role. See
+[tool-calling.md](tool-calling.md) for the command and boundaries. The user verified
+one live selection for E002: “How much annual leave do I have left?” produced
+get_my_leave_balance with empty arguments and executed=false. No tool execution,
+question routing or policy-classifier changes were made at that checkpoint.
+On resuming, `tool_execution.py` adds `run_leave_tool(question, user)` and a
+separate CLI. It reuses the preview's checked selection, executes the known
+own-balance tool at most once, validates the returned LeaveBalance and checks
+that the employee ID matches the current user. It returns that data directly.
+The preview remains unchanged; no ToolMessage/conversational answer round trip
+or integration into policy answering was added. The user verified live E002
+execution with executed=true, 24 annual days, 1 sick day and source
+fixtures/employees.csv. These are observed fixture values, not defaults.
+The user paused the separate weather exercise and returned to the project.
+Next learning topic: return validated tool data as a ToolMessage and produce a
+checked conversational answer, keeping authentication and combined routing
+separate. Explain the extra model request and matching tool_call_id first.
+While inspecting IDs, a debug print used key 'call' instead of 'id', causing a
+local KeyError after the API response. The user corrected it and verified the
+call ID. The temporary prints are now safe post-validation logs on stderr.
+`llm_logging.py` records start/return/failure and elapsed time for all four project
+model-call paths (smoke, scope classifier, answer generation, tool selection).
+Errors include class, HTTP status/known code if available, and safe source
+location; raw error bodies, request/response data and credentials are omitted.
+The logger does not retry or change tool execution. No live call was made by the
+assistant for this logging change. The ToolMessage round trip remains pending.
+The user then verified the logger in a live tool preview. Terminal-only colors
+were added to llm_logging.py: cyan information/start, green returned/checked,
+yellow warning and red error. Redirected stderr, TERM=dumb or NO_COLOR disable
+colors; JSON stdout remains plain. The color change passed all 243 offline tests,
+sync and lint, plus manual simulated-terminal checks for colors/plain output.
+Full formatting still flags only the untouched paused weather exercise.
+See [tool-calling.md](tool-calling.md) for the command and flow.
+First teach these checks, then agree on the next integration step. Explain why
+each important concept is needed, what problem it solves, where it applies and
+a concrete example.
 `uv run python -m company_rag.prompts` currently prints the prepared SYSTEM and
 HUMAN messages. It calls the classifier model to screen the question, but does
 not call a model to answer it.
@@ -361,6 +426,13 @@ not application source. `.gitkeep` retains an otherwise empty directory in Git.
 | `test_smoke.py` | Chat settings, provider selection, Gemini switch, CLI success/failure using mocks |
 | `test_embeddings.py` | Embedding settings and the PDF-chunk embedding path with mocked loader, splitter and model |
 | `test_indexing.py` | Mocked multi-PDF processing, distinct stable IDs, repeat upserts and client cleanup |
+| `test_authorization.py` | Own-record and HR access, denied cross-employee reads, invalid contexts/targets and simulated pre-read denial |
+| `test_session.py` | Demo CSV user lookup, employee/HR roles, duplicate/unknown IDs, invalid fixtures and permission-check integration |
+| `test_leave_balances.py` | Authorized own/HR reads, no balance-file opening on denial, minimal output, invalid records and CLI behavior |
+| `test_tools.py` | Own-balance tool schema, per-user closures, rejected identity overrides, HR scope and propagated reader errors |
+| `test_tool_preview.py` | Mocked model binding/selection, no execution, rejected names/arguments, malformed calls and redacted errors |
+| `test_tool_execution.py` | Single controlled execution, own-record data, declined/invalid selections, permission/data errors and validated output |
+| `test_llm_logging.py` | Invocation events, safe error metadata, unchanged exceptions/results, omitted secrets and no duplicate logging |
 | `test_inspect_qdrant.py` | Read-only inspection helper and guaranteed client close using the installed client API as a mock specification |
 | `test_input_guardrails.py` | Type, whitespace and length limits; invalid input stops before model/database work |
 | `test_scope_guardrails.py` | Structured decisions, rejection routing, failure handling and redacted diagnostics |
@@ -479,30 +551,83 @@ These were offline/mocked application tests; no live classifier call, model
 download, Qdrant mutation or answer-generation request was made during this
 handoff. Manual live observations above are attributed to the user's runs.
 
-Current pause checkpoint: `uv sync` succeeded, 130 offline tests passed in 1.22s,
+Earlier pause checkpoint: `uv sync` succeeded, 130 offline tests passed in 1.22s,
 Ruff lint passed and formatting reported 30 files already formatted. Tests did
 not call live APIs or download models. `git diff --check` also passed.
 
-The current changes improve safe answer diagnostics and clarify the structured
-abstention prompt, with tests and baseline documentation. Earlier multi-PDF
-indexing is already committed as `6db09b6`. Focused local commits are requested;
-verify their actual result and `git status` when resuming. No push is requested.
-The assistant's staging attempt failed with `Operation not permitted` when
-creating `.git/index.lock`; no commit was created by the assistant. Files remain
-saved in the working tree. Run these focused commits locally if still needed:
+Resumed authorization foundation: `uv sync` succeeded, 152 offline tests passed,
+Ruff lint passed and formatting reported 33 files already formatted. This step
+adds no dependencies, live requests, session authentication or employee database.
+The subsequent demo session lookup passed 167 offline tests; sync and lint passed,
+and formatting reported 35 files already formatted. A read-only local CLI check
+returned E002 with role employee. No authentication or data-access integration
+was added; ignored employee data remains local.
+The subsequent authorized balance-read step passed 186 offline tests. Sync
+succeeded; initial Ruff checks found two formatting issues which were corrected
+with Ruff format. Final lint passed and formatting reported 37 files already
+formatted. No dependencies or live
+API calls were added. The new CLI reads only the local fictional CSV.
+The own-balance tool's initial run had 5 failed and 194 passed: installed
+LangChain skipped validation for the empty Pydantic input schema and silently
+ignored extra arguments. The wrapper now exports that schema as JSON schema to
+avoid that shortcut. The zero-argument Python signature rejects extra fields
+before the reader runs. This is enforced by Python, not LangChain JSON-schema
+validation. No dependencies were added. Official langchain-core tool API
+documentation and installed behavior were checked before finalizing the wrapper.
+Final verification after that correction: 199 offline tests passed, sync and
+lint passed, and formatting reported 39 files already formatted. No model
+requests, model binding or employee-fixture changes were made.
 
-```sh
-git add src/company_rag/answer_generation.py src/company_rag/prompts.py tests/test_answer_orchestration.py
-git commit -m "fix(answers): clarify structured abstention and expose safe diagnostics"
+The subsequent selection-only tool preview passed 216 offline tests. Sync
+succeeded; one initial formatting/lint issue was corrected with Ruff format.
+Final lint passed and formatting reported 42 files already formatted. Official
+tool-binding APIs were checked; no new packages, live model calls or tool
+execution were performed by the assistant during implementation. The user then
+verified the live preview described above. The user subsequently resumed the
+agreed controlled-execution step. Final verification for that implementation:
+232 offline tests passed; sync and Ruff lint passed; formatting reported 44
+files already formatted. No live API calls or local employee data changes were
+made during implementation. The user subsequently verified live E002 execution; a
+conversational answer round trip remains a separate next request.
 
-git add AGENTS.md docs/baseline-results.md docs/project-handoff.md docs/flow.md
-git commit -m "docs(project): save baseline results and authorization handoff"
+Logging/debug-fix verification: `uv sync` succeeded; 243 offline tests passed;
+`uv run ruff check .` passed. The required full format check failed solely on the
+paused, pre-existing `scripts/tool_calling_exercise.py`; that unrelated file was
+preserved. `uv run ruff format --check src tests` passed (35 files). No live
+provider request or new dependency was needed for this change.
+The earlier baseline/diagnostic commits are present locally as `e04a69a` and
+`6767263`; multi-PDF indexing is committed as `6db09b6`. Current changes cover
+authorization, demo session lookup, protected CSV balance reads, model-call
+logging/colors, own-balance tools, selection preview, controlled execution and
+their tests/guides. The user requested separate commits by file purpose, not one
+large commit. Keep each module with its tests, use explicit paths, and do not
+stage credentials or local employee/policy documents. No push is requested.
+
+Latest commit attempt at this pause: `git add` for the authorization module/tests
+failed while creating `.git/index.lock` with `Operation not permitted`. No new
+commits or staged changes were created by the assistant. The files remain saved.
+The explicit commit plan is [scripts/commit-checkpoint.sh](../scripts/commit-checkpoint.sh).
+Run from the repository root in a normal terminal:
+
+```bash
+bash scripts/commit-checkpoint.sh
 ```
+
+It creates nine focused commits: permissions; demo identity; protected balance
+reads; model-call logging/colors and its call sites; own-balance tool; selection
+preview; controlled execution; the paused weather exercise; and guides/handoff.
+Each module stays with its tests. Only listed paths are staged; the script refuses
+to start with an already-staged index, stops on errors and does not push. Reruns
+skip unchanged groups. The weather file is preserved as written, including its
+known formatting issue. Check the actual Git log/status after running the script;
+preparing this script does not mean any commits were made.
 
 ## 10. Exactly where to continue next time
 
 Read this file, inspect the current files and Git diff, and confirm the user's
-next request before implementing more functionality.
+next request before implementing more functionality. The user stopped here after
+adding color to the terminal logger; the next learning topic is the ToolMessage
+round trip described at the top of this file, not another tool-selection test.
 
 The following orchestration is now implemented in `answer_generation.py`:
 
@@ -529,14 +654,29 @@ without exposing model values. The prompt now explicitly requires the Answer
 schema even when evidence is insufficient. A live six-case regression passed
 after that change; this does not prove intermittent errors are eliminated.
 
-Next session, start with backend authorization: a Pydantic user-context schema
-containing an employee ID and role, supplied by a trusted local test session,
-then deterministic permission checks and denied-access tests. A claim such as
+The first backend authorization step is implemented in `authorization.py`:
+`UserContext` requires a nonblank employee ID and an explicit employee/HR role,
+and `authorize_leave_read()` allows own records or HR reads, denying other cases.
+Its tests and learning guide are ready for the user to review. The helper is
+standalone; it does not authenticate anyone or protect the policy CLI by itself.
+`session.py` now resolves a selected demo identity from fixture roles, and
+`leave_balances.py` enforces permissions before its balance read. Review the
+allowed/denied CLI examples and tests in `docs/authorization.md` before further
+integration. This is not authentication or a change to the policy answer flow.
+A claim such as
 "I am HR" inside a question must never set the role. Employees can access their
 own leave records; HR can access all leave records. Policy guidance is separate
 from access to actual records. Check the fixture access rules before encoding
-permissions. Do not build employee-database tools or an API in this first step.
-The user has paused; do not implement this until they resume.
+permissions. The own-balance tool wrapper is implemented for direct invocation;
+understand `create_leave_balance_tool` and its closure next. Do not bind models,
+add routing or build an API until the user requests that next step. The current
+preview command remains preview-only. The new approved tool_execution command
+performs a single checked own-balance read and returns validated data. The
+user's verified E002 result establishes one successful live execution. Teach the
+original AIMessage/tool-call ID/message-history requirements before implementing
+a ToolMessage round trip. The combined question pipeline remains separate.
+Do not add session/database integration until this small step is understood and
+the user requests the next step.
 
 Citation membership alone does not establish factual support, access
 authorization or sensitive-data handling.
@@ -547,12 +687,12 @@ answer-generation request was made by the assistant during implementation.
 
 The full output-guardrail layer is not complete: citation membership does not
 check factual support, sensitive data or independent access rights. Backend
-authorization is not implemented. Keep using fictional/public policy material
+authorization is not fully integrated. Keep using fictional/public policy material
 for this learning exercise until the required protections are built.
 
 Scope/injection classification is probabilistic and must never grant permissions.
 There is no evaluation judge, feedback/retry workflow, PostgreSQL data layer,
-read-only tool layer, FastAPI service, UI, cloud deployment or queue. These remain
+complete multi-tool layer, FastAPI service, UI, cloud deployment or queue. These remain
 separate future phases, to implement only when the user explicitly requests them.
 
 ## 11. Suggested reading order next session

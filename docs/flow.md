@@ -440,14 +440,22 @@ different jobs even if they use the same provider.
 - Implemented: answer-generation orchestration, Answer/Citation schemas and
   citation allowlist checks. The user verified all six manual regression cases
   with the clarified prompt, including abstention with empty citations.
-- Pending: complete output guardrails and
-  independent backend authorization. No API server, UI or judge/retry graph yet.
-- Latest verification recorded in the handoff: 130 offline tests passed; sync,
-  lint and full formatting passed. Earlier retrieval/classifier live behavior was
-  observed in the user's terminal, not inferred from mocked tests.
-- Next learning topic: trusted local user context and deterministic backend
-  permission checks. The user paused here; this authorization work is not yet
-  implemented. See the handoff before resuming.
+- Pending: full output guardrails, real authentication and combined policy/record
+  routing. No API server, UI or judge/retry graph yet.
+- Latest verification: 243 offline tests passed; sync and lint passed. Full
+  formatting flags the paused weather exercise, which was left unchanged;
+  source/test formatting passes. Live observations are from the user's terminal.
+- Authorization foundation: `authorization.py` now defines `UserContext` and
+  `authorize_leave_read()` with 22 offline tests. See
+  [authorization.md](authorization.md). Demo session lookup and the protected CSV
+  balance reader are connected to an own-balance tool. The user verified E002's
+  live selection and execution; the result was 24 annual days and 1 sick day.
+- `tool_preview.py` selects and validates without execution.
+  `tool_execution.py` executes the checked own-balance request once and validates
+  its result. Model invocations use safe terminal logs with automatic colors.
+- Paused on 2026-12-15 at the user's request. Next: preserve the original model
+  message/call ID/history for a ToolMessage round trip and a checked conversational
+  answer. Do not implement it until the user resumes. The weather exercise is paused.
 
 Resume by reading this diagram guide and [project-handoff.md](project-handoff.md),
 then inspecting the current code before starting the next small step.
