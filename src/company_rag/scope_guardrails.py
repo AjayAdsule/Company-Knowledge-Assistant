@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from company_rag.cli import build_model
 from company_rag.config import GuardrailSettings, Settings
 from company_rag.input_guardrails import validate_question
+from company_rag.llm_logging import invoke_model, logger, safe_error_details
 
 
 class ScopeDecision(BaseModel):
@@ -75,11 +76,12 @@ def classify_question(question: object) -> ScopeDecision:
         classifier = model.with_structured_output(ScopeDecision, method="function_calling")
         messages = scope_prompt.invoke({"question": cleaned})
         stage = "request or structured-output parsing"
-        result = classifier.invoke(messages)
+        result = invoke_model(classifier, messages, operation="scope_classifier")
         stage = "decision validation"
         return ScopeDecision.model_validate(result)
     except Exception as exc:
         # Raw provider errors and classifier output may expose request details or secrets.
+        logger.error("Scope classifier failed stage=%s error=(%s)", stage, safe_error_details(exc))
         detail = type(exc).__name__
         status = getattr(exc, "status_code", None)
         if type(status) is int and 100 <= status <= 599:

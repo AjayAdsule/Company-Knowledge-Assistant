@@ -7,6 +7,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from pydantic import ValidationError
 
 from company_rag.config import Settings
+from company_rag.llm_logging import invoke_model
 
 
 def build_model(settings: Settings) -> BaseChatModel:
@@ -47,7 +48,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        response = build_model(settings).invoke("Reply with only the word OK.")
+        response = invoke_model(
+            build_model(settings), "Reply with only the word OK.", operation="smoke"
+        )
         if not response.content:
             print("Smoke failed: provider returned empty content.", file=sys.stderr)
             return 1

@@ -9,6 +9,7 @@ from qdrant_client.models import ScoredPoint
 from company_rag.cli import build_model
 from company_rag.config import Settings
 from company_rag.input_guardrails import validate_question
+from company_rag.llm_logging import invoke_model, logger, safe_error_details
 from company_rag.prompts import answer_prompt, build_context
 from company_rag.retrieval import retrieve_chunks
 from company_rag.scope_guardrails import GuardrailError
@@ -83,11 +84,12 @@ def generate_answer(question: str) -> Answer:
         stage = "structured-output setup"
         structured_model = model.with_structured_output(Answer, method="function_calling")
         stage = "request or structured-output parsing"
-        result = structured_model.invoke(message)
+        result = invoke_model(structured_model, message, operation="answer_generation")
         stage = "answer schema validation"
         generated_answer = Answer.model_validate(result)
     except Exception as exc:
         # Do not expose raw provider errors, model output or request credentials.
+        logger.error("Answer processing failed stage=%s error=(%s)", stage, safe_error_details(exc))
         detail = type(exc).__name__
         if stage == "answer schema validation" and isinstance(exc, ValidationError):
             if result is None:
