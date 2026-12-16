@@ -1,5 +1,10 @@
 # Learning step: bind a tool and inspect the model's request
 
+For the complete implemented round trip, read [tool.md](tool.md). The sections
+below retain the step-by-step learning history. tool_answer.py now adds the
+second model call and checked conversational output; live verification of that
+new command is pending.
+
 ## Why this step exists
 
 We can invoke the own-balance tool manually. Now the model needs a way to request

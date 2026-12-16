@@ -459,3 +459,12 @@ different jobs even if they use the same provider.
 
 Resume by reading this diagram guide and [project-handoff.md](project-handoff.md),
 then inspecting the current code before starting the next small step.
+
+### Resumed ToolMessage round trip (2026-12-16)
+
+The newer [tool.md](tool.md) guide supersedes the earlier pause checkpoint above.
+`tool_answer.py` now keeps the original model response and history, executes the
+authorized own-balance tool once, attaches a matching ToolMessage and makes a
+second model request. Python validates the final schema, employee ID, balances,
+source and exact sentence before display. The preview and raw-data commands
+remain available. The round trip passed offline tests; live output is pending.

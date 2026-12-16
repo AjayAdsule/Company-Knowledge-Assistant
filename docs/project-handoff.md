@@ -1,21 +1,27 @@
 # Company Knowledge Assistant: progress and file-by-file guide
 
-Last reviewed: 2026-12-15. This is the starting document for our next session.
+Last reviewed: 2026-12-16. This is the starting document for our next session.
 
 For diagrams followed by file/function explanations, read [flow.md](flow.md).
 
-**Paused at the user's request on 2026-12-15.** The current checkpoint is safe
-terminal model-call logging with automatic colors, following a verified
-own-balance tool execution. No further functionality should be added until the
-user resumes. The weather exercise remains paused and unchanged.
+**Resumed on 2026-12-16:** the user explicitly requested the full tool-answer
+code and a guide. Read [tool.md](tool.md) for the complete current flow.
+`tool_answer.py` now uses retained original messages/AIMessage and a matching
+ToolMessage, executes once through existing authorization, makes the second
+model call and validates the structured answer against the actual balance.
+The CLI prints a checked sentence and source, with optional --json output.
 
-Next session: return to the company project and teach the ToolMessage round trip.
-First preserve the original AIMessage, tool-call ID and message history (the
-current preview deliberately returns only name/args). Then, when requested,
-attach the authorized validated balance to a matching ToolMessage, make the
-second model request and validate the final answer before display. Explain that
-this sends the balance to the configured provider. Do not fold in authentication,
-combined routing, PostgreSQL, retries or agents as part of that small step.
+This version deliberately requires an exact sentence format to reject changed
+numbers or additional unsupported prose. It sends the authorized fictional
+balance to the configured provider for the second call. The preview and direct
+JSON execution commands retain their prior behavior. The weather exercise is
+still paused and unchanged. Authentication, combined routing, PostgreSQL,
+retries and agents remain deferred.
+
+Next: have the user run `uv run python -m company_rag.tool_answer --demo-user E002`
+and inspect the live result and two invocation logs. Offline verification passed
+270 tests; no live round-trip request has been made by the assistant. Do not claim
+the live conversation is verified until the user supplies its output.
 
 ## 1. Where we stopped
 
@@ -82,6 +88,12 @@ colors; JSON stdout remains plain. The color change passed all 243 offline tests
 sync and lint, plus manual simulated-terminal checks for colors/plain output.
 Full formatting still flags only the untouched paused weather exercise.
 See [tool-calling.md](tool-calling.md) for the command and flow.
+The ToolMessage statements above describe the earlier checkpoint. The resumed
+implementation at the top of this file and docs/tool.md supersedes them:
+`select_leave_tool()` returns a LeaveToolSelection retaining model/tool/history
+and original response. `execute_leave_tool_calls()` shares the checked reader
+with both commands. `answer_leave_question()` constructs the matching ToolMessage,
+requests LeaveToolAnswer, validates exact facts and sentence, then returns it.
 First teach these checks, then agree on the next integration step. Explain why
 each important concept is needed, what problem it solves, where it applies and
 a concrete example.
@@ -623,6 +635,12 @@ known formatting issue. Check the actual Git log/status after running the script
 preparing this script does not mean any commits were made.
 
 ## 10. Exactly where to continue next time
+
+Current next action: verify the newly implemented tool_answer command live,
+using docs/tool.md. The earlier pause/preview-only notes below are historical.
+There is still no integration with the policy-only classifier or policy-answer
+pipeline. The final-answer schema supports only the fixed own-balance sentence;
+free-form prose and combined policy reasoning are not implemented.
 
 Read this file, inspect the current files and Git diff, and confirm the user's
 next request before implementing more functionality. The user stopped here after

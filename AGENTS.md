@@ -27,8 +27,13 @@ selection, rechecks the returned LeaveBalance schema and employee ID, and return
 the data directly. The preview remains selection-only. Offline tests pass; the
 user verified live E002 execution returning 24 annual and 1 sick day remaining.
 The weather exercise is paused; continue teaching the company-project flow.
-The user paused all work after terminal log colors on 2026-12-15. Save this
-checkpoint; do not implement the ToolMessage round trip until the user resumes.
+The user resumed on 2026-12-16 and explicitly requested the full ToolMessage
+round trip and docs/tool.md. tool_answer.py now retains original AIMessage/history,
+executes the checked own-balance tool once, sends its validated result with a
+matching tool_call_id, and validates a structured final answer before display.
+The narrow final sentence and returned facts must match the authorized balance.
+Existing preview/JSON execution commands remain available. Offline tests pass;
+live conversational output still needs verification. See docs/tool.md.
 llm_logging.py now wraps project smoke/classifier/answer/tool-selection model
 invocations with safe stderr start/return/error logs. Tool IDs are logged after
 validation, using id rather than the erroneous call key; no raw errors, prompts,
@@ -36,8 +41,7 @@ balances or credentials are logged. Terminal colors distinguish starts, returned
 responses, warnings and errors; NO_COLOR/redirection/TERM=dumb disable colors.
 Full formatting currently fails on the
 paused weather exercise, which was left unchanged; source/test formatting passes.
-A conversational ToolMessage round trip,
-authentication, integration into the policy answer pipeline and PostgreSQL remain
+Authentication, integration into the policy answer pipeline and PostgreSQL remain
 pending. Teach this step before adding more
 integration. Wait for
 the user's next explicit request before adding further phases or safeguards.
