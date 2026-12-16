@@ -1,5 +1,7 @@
 # Input guardrails: how the screening works
 
+> Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
+
 ## Flow
 
 ```text

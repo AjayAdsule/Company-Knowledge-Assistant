@@ -1,5 +1,7 @@
 # Basic RAG baseline: questions, results and learning notes
 
+> Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
+
 ## Why we are doing this
 
 A baseline records how the assistant behaves before we change its retrieval or

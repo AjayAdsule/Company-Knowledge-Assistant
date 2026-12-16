@@ -1,5 +1,7 @@
 # Project flow: PDF → vectors → question → prompt → answer checks
 
+> Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
+
 Read this file to understand which Python file runs at each step and what it
 does. Full progress and session-resume instructions are in
 [project-handoff.md](project-handoff.md).

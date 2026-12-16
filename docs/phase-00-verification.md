@@ -1,5 +1,7 @@
 # Phase 00 verification — 2026-12-12
 
+> Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
+
 ## Current status
 
 The earlier network blocker is resolved. `uv.lock` is present. After adding the

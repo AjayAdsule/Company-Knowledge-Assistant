@@ -1,5 +1,7 @@
 # Company Knowledge Assistant
 
+**Documentation:** [Wiki home](docs/README.md) · [Current progress and next tasks](docs/progress.md) · [Backend architecture](docs/architecture.md)
+
 A Python learning project for answering company-policy questions from PDFs and
 reading fictional employee leave balances through authorized, read-only tools.
 It supports Google Gemini and Alibaba Qwen through configurable model settings.

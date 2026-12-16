@@ -1,5 +1,7 @@
 # Learning step: bind a tool and inspect the model's request
 
+> Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
+
 For the complete implemented round trip, read [tool.md](tool.md). The sections
 below retain the step-by-step learning history. tool_answer.py now adds the
 second model call and checked conversational output; live verification of that

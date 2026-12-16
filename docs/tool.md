@@ -1,5 +1,7 @@
 # Company assistant: the complete leave-tool flow
 
+> Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
+
 ## Run it
 
 From the repository root, with your existing model settings in `.env`:
