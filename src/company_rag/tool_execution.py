@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 
+from langchain_core.tools import BaseTool
 from pydantic import ValidationError
 
 from company_rag.authorization import AuthorizationError, UserContext
@@ -20,11 +21,19 @@ class ToolExecutionError(RuntimeError):
 def run_leave_tool(question: str, user: UserContext) -> LeaveBalance | None:
     """Request selection once, execute at most once, and check the returned balance."""
     calls = preview_leave_tool_call(question, user)
+    return execute_leave_tool_calls(calls, user)
+
+
+def execute_leave_tool_calls(
+    calls: list[dict], user: UserContext, *, balance_tool: BaseTool | None = None
+) -> LeaveBalance | None:
+    """Execute checked selection using an optional already-bound backend tool."""
     if not calls:
         return None
 
     # Dispatch only our known local tool, never a function selected through globals/eval.
-    balance_tool = create_leave_balance_tool(user)
+    if balance_tool is None:
+        balance_tool = create_leave_balance_tool(user)
     if len(calls) != 1 or calls[0].get("name") != balance_tool.name:
         raise ToolExecutionError("Only one own-balance tool request may be executed.")
     try:

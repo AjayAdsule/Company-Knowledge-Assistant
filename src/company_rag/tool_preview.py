@@ -4,9 +4,12 @@ import argparse
 import json
 import re
 import sys
+from dataclasses import dataclass
 
-from langchain_core.messages import AIMessage
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.tools import BaseTool
 from pydantic import ValidationError
 
 from company_rag.authorization import AuthorizationError, UserContext
@@ -39,8 +42,18 @@ class ToolPreviewError(RuntimeError):
     """The model request or tool-selection validation failed."""
 
 
-def preview_leave_tool_call(question: str, user: UserContext) -> list[dict]:
-    """Make one model request; return only checked tool names and empty arguments."""
+@dataclass(frozen=True)
+class LeaveToolSelection:
+    """Keep the original response and history for a matching ToolMessage later."""
+
+    model: BaseChatModel
+    balance_tool: BaseTool
+    messages: list[BaseMessage]
+    response: AIMessage
+
+
+def select_leave_tool(question: str, user: UserContext) -> LeaveToolSelection:
+    """Request and validate selection without executing; retain response metadata."""
     question = validate_question(question)
     balance_tool = create_leave_balance_tool(user)
     stage = "model setup"
@@ -63,7 +76,7 @@ def preview_leave_tool_call(question: str, user: UserContext) -> list[dict]:
         raise ToolPreviewError("The model returned an invalid tool-selection response.")
     if not response.tool_calls:
         logger.info("Tool selection returned no tool request; no tool executed")
-        return []
+        return LeaveToolSelection(model, balance_tool, messages.to_messages(), response)
     if len(response.tool_calls) != 1:
         logger.error("Tool selection validation failed reason=multiple_calls")
         raise ToolPreviewError("This exercise accepts at most one tool request.")
@@ -84,8 +97,15 @@ def preview_leave_tool_call(question: str, user: UserContext) -> list[dict]:
         call_id = "<not supplied or nonstandard>"
     logger.info("Tool selection checked name=%s tool_call_id=%s", balance_tool.name, call_id)
 
-    # No balance_tool.invoke(): this step previews selection, never reads a balance.
-    return [{"name": balance_tool.name, "args": {}}]
+    return LeaveToolSelection(model, balance_tool, messages.to_messages(), response)
+
+
+def preview_leave_tool_call(question: str, user: UserContext) -> list[dict]:
+    """Keep the original selection-only interface; no tool execution occurs."""
+    selection = select_leave_tool(question, user)
+    if not selection.response.tool_calls:
+        return []
+    return [{"name": selection.balance_tool.name, "args": {}}]
 
 
 def main(argv: list[str] | None = None) -> int:
