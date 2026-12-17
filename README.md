@@ -1,10 +1,12 @@
-# Company Knowledge Assistant
+# Advanced RAG Company Assistant
 
 **Documentation:** [Wiki home](docs/README.md) · [Current progress and next tasks](docs/progress.md) · [Backend architecture](docs/architecture.md)
 
-A Python learning project for answering company-policy questions from PDFs and
-reading fictional employee leave balances through authorized, read-only tools.
-It supports Google Gemini and Alibaba Qwen through configurable model settings.
+An advanced retrieval-augmented generation (RAG) assistant for answering
+company-policy questions from local PDFs, with source citations and guarded
+retrieval. It also includes protected account and document-upload API flows,
+plus a fictional leave-balance tool for development. Gemini and Qwen are
+supported through configurable model settings.
 
 The project currently has two separate CLI flows:
 
@@ -34,52 +36,7 @@ router or exposed through an API. Demo employee selection is not authentication.
 | Tool conversation | Preserve model history and call ID, return a matching ToolMessage, and check the final answer against the authorized balance. |
 | Diagnostics | Colored terminal logs for model invocation start/return/failure, duration and safe error metadata. |
 
-The local learning dataset previously produced **33 chunks across five policy
-PDFs**, with the count unchanged on a second indexing run. Six manual policy
-regression cases passed, including an insufficient-evidence response. Live
-own-balance selection and execution were verified by the user. The newer
-conversational ToolMessage flow is implemented and tested offline; its live
-verification is still pending.
-
-## Architecture
-
-Indexing prepares the stored evidence once. Asking a policy question searches
-that evidence without loading and embedding every PDF again.
-
-```mermaid
-flowchart LR
-    PDF["Local policy PDFs"] --> Load["pypdf loader"]
-    Load --> Split["Text chunks + metadata"]
-    Split --> Embed["Local Hugging Face embeddings"]
-    Embed --> Store[("Qdrant: company_policies")]
-    Q["Policy question"] --> Guard["Schema/length + scope/injection screening"]
-    Guard --> Search["Question embedding + top-3 search"]
-    Store --> Search
-    Search --> Prompt["Prompt with source/page context"]
-    Prompt --> LLM["Gemini or Qwen"]
-    LLM --> Check["Answer schema + citation membership"]
-    Check --> Answer["Checked policy JSON"]
-```
-
-The leave-balance conversation uses stored records rather than PDF retrieval:
-
-```mermaid
-flowchart TD
-    Demo["Demo employee ID"] --> Session["CSV identity lookup → UserContext"]
-    Session --> Select["LLM call 1: select own-balance tool"]
-    Question["Personal balance question"] --> Select
-    Select --> Validate["Check tool name, empty arguments and call ID"]
-    Validate --> Permission["Backend permission check"]
-    Permission --> Read["Read and validate own CSV balance"]
-    Read --> Message["ToolMessage with matching tool_call_id"]
-    Message --> Final["LLM call 2: structured final answer"]
-    Final --> Verify["Check employee, values, source and exact sentence"]
-    Verify --> Display["Human-readable answer"]
-```
-
-The tool-selection/execution flow is separate from the policy scope classifier.
-It validates inputs, tool requests, permissions and outputs, but does not yet run
-that separate classifier. Combined routing must address this boundary explicitly.
+For architecture and request flows, see the [architecture guide](docs/architecture.md).
 
 ## Technology stack
 
@@ -93,8 +50,7 @@ that separate classifier. Combined routing must address this boundary explicitly
 | Configuration and schemas | pydantic-settings and Pydantic |
 | Verification | pytest and Ruff |
 
-Exact resolved dependencies are recorded in [uv.lock](uv.lock). FastAPI and
-PostgreSQL account authentication are implemented. LangGraph remains deferred.
+Exact resolved dependencies are recorded in [uv.lock](uv.lock).
 
 ## Local setup
 
@@ -250,18 +206,14 @@ uv run python scripts/inspect_qdrant.py
 uv run company-rag ask
 ```
 
-Example: `What is the minimum password length?`
+For example, ask `What is the minimum password length?`.
 
 The policy flow screens the question, retrieves evidence, requests an answer and
 validates citations before printing JSON. Citation pages start at 1; stored page
 indices start at 0. Example response from the fictional security policy:
 
-```json
-{
-  "answer": "Passwords must contain at least 14 characters.",
-  "citations": [{"source": "policies/security_policy.pdf", "page": 1}]
-}
-```
+The answer includes citations to the source document and page. Exact policy
+content depends on the PDFs you provide locally.
 
 To inspect the retrieved context and prepared prompt instead of requesting an
 answer:
@@ -387,22 +339,16 @@ To format application source and tests:
 uv run ruff format src tests
 ```
 
-## Current limits and planned work
+## Known limitations
 
-- Demo user selection is not login or token verification. Trusted authenticated
-  identity still needs a real backend boundary.
-- Citation membership checks that a source/page was retrieved; it does not prove
-  every answer claim is supported. The manual baseline is small, not a general
-  accuracy or security benchmark.
-- The conversational leave command uses strict fact/sentence validation; the
-  general policy flow does not yet enforce complete sensitive-data or independent
-  document-access checks.
-- Full scope/injection screening for the combined policy/tool flow, routing,
-  SQL-backed employee data and form tools remain unfinished.
-- Later phases cover PostgreSQL/SQLAlchemy, query transformations, reranking,
-  a separate configurable judge, LangGraph retries (at most three after the
-  initial attempt), evaluation/tracing and FastAPI. These are planned capabilities.
-- No UI, autonomous agent, cloud deployment or queue is implemented.
+- Policy PDFs and employee fixtures must be supplied locally. The sample leave
+  record is fictional and is not an entitlement or policy statement.
+- Citation checks confirm that cited pages were retrieved. They do not establish
+  that every answer claim is correct or complete.
+- Demo employee selection is not authentication. Use the API authentication
+  flow for protected account and upload routes.
+- Model availability, output quality and live calls depend on your provider,
+  credentials and model configuration.
 
 ## Project guides
 
@@ -421,4 +367,4 @@ For local PostgreSQL registration/login, JWT authentication and protected upload
 
 Redis for document ingestion is included in Compose. Verify its BullMQ connection
 with `uv run company-rag queue-check`; see [queue guide](docs/components/ingestion-queue.md).
-Upload enqueueing and the worker are the next checkpoints.
+See the queue guide for current ingestion status.
