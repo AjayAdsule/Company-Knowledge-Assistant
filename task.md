@@ -1,0 +1,223 @@
+# Task: build the upload and advanced RAG flow step by step
+
+## What I want my agent to do
+
+Reuse our working PDF loading, chunking, embedding, Qdrant indexing and answer
+code. Connect it to an upload API and BullMQ worker, then add the advanced
+retrieval techniques from [this GitHub repository](https://github.com/piyushgarg-dev/advance-rag-pipeline/tree/3b8528262f3cb21087c626bbe6b119b7e101dcf0).
+
+**Teach and implement one small step at a time:**
+
+Explain it → implement it → test it → walk through the result → review with me
+before moving to the next step. Do not implement this whole file in one session.
+Complete routine work within the agreed step without repeatedly asking permission.
+
+Read [AGENTS.md](AGENTS.md), [progress](docs/progress.md),
+[handoff](docs/project-handoff.md) and [architecture](docs/architecture.md) first.
+This file explains the flow; progress.md remains the only completion tracker.
+Use the existing layered design and shared services. Reuse and move working code
+where needed; do not rewrite the indexing pipeline or turn the learning flow
+into a large unrelated refactor. Check actual code before starting a step.
+
+## Flow 1: upload a PDF and index it automatically
+
+We already have load → chunk → embed → Qdrant. Now connect that code:
+
+```text
+Upload PDF through an API
+          ↓
+Save PDF on disk
+          ↓
+Add an indexing job to BullMQ / Redis
+          ↓
+A separate worker picks up the job
+          ↓
+Worker calls our existing indexing code
+          ↓
+Load → chunk → embed → save in Qdrant
+          ↓
+Job becomes completed or failed
+```
+
+### Step 1: create the PDF upload route
+
+Create `POST /documents` using FastAPI. Receive one PDF, validate it and save it
+in durable storage with a server-generated document ID and safe path.
+
+**Check:** upload a valid PDF and verify the saved document. Reject invalid,
+empty and oversized files. A filename or MIME type alone is not PDF validation.
+Explain that this first step saves a document; it does not queue or index it yet.
+
+### Step 2: connect BullMQ with local Redis
+
+Add local Redis through Compose and the official Python BullMQ client after
+checking current official APIs and package compatibility. Explain a producer
+(adds jobs), queue (holds jobs) and worker (processes jobs).
+
+**Check:** add a small test job and verify that it appears in the queue. Preserve
+existing Qdrant data and Docker volumes. Close connections cleanly.
+
+### Step 3: connect the upload route to the queue
+
+After saving the PDF, enqueue its internal document ID. Return the document ID
+and job ID with HTTP 202 only after enqueue succeeds.
+
+**Check:** upload a PDF and find its queued job. If Redis/enqueue fails, return
+a safe failure and handle the saved file/record through cleanup or documented
+recovery. HTTP 202 means queued, not indexed.
+
+### Step 4: create the indexing worker
+
+Run a separate Python worker. It receives the document ID, resolves the stored
+PDF and calls our existing load/chunk/embed/index workflow through a shared
+service. The API and worker must see the same durable file storage.
+
+**Check:** one queued upload produces real chunks in Qdrant. Reprocessing the
+same document/job must not duplicate chunks. Preserve source/page metadata and
+deterministic IDs. Set explicit operational retry/backoff limits and show safe
+failure behavior. Keep CPU embedding work out of the API request handler.
+
+### Step 5: create the job-status route
+
+Create `GET /jobs/{id}` so the uploader can see waiting, running, completed or
+failed status. Use a documented mapping from BullMQ states.
+
+**Check:** cover pending, completed, failed and missing/expired jobs. Enforce
+ownership for upload/document/job access and return safe errors without server
+paths or raw exceptions. Demo employee/role selection is not authentication.
+Document retention and file cleanup behavior.
+
+### Step 6: verify the complete upload flow
+
+Upload one PDF → wait for its worker job → confirm completion → retrieve
+information from that PDF using our existing retrieval code.
+
+**Check:** record observed integration results, including duplicate delivery and
+worker failure behavior. A mocked result alone does not prove the live flow.
+
+## Flow 2: search using advanced retrieval
+
+Our current search:
+
+```text
+Question → embed → Qdrant search → chunks → answer
+```
+
+The advanced search we want:
+
+```text
+Original question
+       ↓
+Generate different search texts
+       ↓
+Embed each search text
+       ↓
+Search Qdrant with each vector
+       ↓
+Combine retrieved chunks using RRF
+       ↓
+Original question + selected real chunks
+       ↓
+Generate and validate the answer
+```
+
+A question searches existing document vectors. It does not load, chunk or index
+the PDF again. Keep existing input checks and backend access restrictions around
+this flow. Before changing retrieval, record original-query results on a small,
+fixed set of supported policy questions so each strategy can be compared fairly.
+
+### Step 7: query rewriting
+
+Make the question clearer without changing its meaning.
+
+Example: “unused leaves next yr?” → “Can unused annual leave carry forward into
+next year?”
+
+**Check:** use ChatPromptTemplate and validated Pydantic output. Preserve policy
+names, identities and constraints. Compare rewritten retrieval with the original;
+handle malformed/failed transformations with a bounded original-query fallback.
+
+### Step 8: step-back question
+
+Generate a broader question to find useful background.
+
+Example: “What are the annual leave carry-forward rules?”
+
+**Check:** retrieve its real chunks and compare them with original-query results.
+Broader background must not replace specific policy limits or requirements.
+
+### Step 9: subquestions
+
+Split a question containing several parts into focused questions.
+
+Example: “Can I carry leave forward and how much?” becomes “Is carry-forward
+allowed?” and “What is the maximum?”
+
+**Check:** generate a bounded number of distinct questions, remove empty or
+duplicate variants, retrieve each and preserve chunk IDs and source/page metadata.
+
+### Step 10: HyDE
+
+Generate an imaginary answer passage, embed it and use that vector to find
+similar real document passages. This searches using document-like wording.
+
+**Check:** compare its retrieved real chunks with the baseline. The imaginary
+passage is only a search aid: never index it as policy content, cite it or pass
+it into the final answer as real evidence. Do not present invented policy facts.
+
+### Step 11: multiple searches
+
+Combine the techniques: search using the original question and selected rewritten,
+step-back, subquestion and HyDE texts. Each search returns its own ranked chunks.
+
+**Check:** batch compatible embeddings and bound variants, concurrency and hits
+per search. Keep labels showing which search found each chunk. Preserve document
+access restrictions and use the same compatible embedding model as the index.
+
+### Step 12: combine results with RRF
+
+Merge the ranked lists by stable chunk ID. Chunks ranking well across several
+searches tend to rise in the final list. RRF adds `1 / (rrf_k + rank)` for each
+list containing a chunk, using one-based ranks.
+
+**Check:** test fusion arithmetic, repeated chunk IDs, empty lists, deterministic
+ties and final result limits. Preserve real text and source/page citations.
+RRF combines rankings; it is not a separate model checking factual correctness.
+
+### Step 13: connect advanced retrieval to the final answer
+
+Pass the selected real chunks and the original question into our existing
+structured answer code. Keep schema, citation and applicable output checks before
+display; return the existing insufficient-evidence response when appropriate.
+
+**Check:** verify the actual service/CLI answer path uses the selected strategy.
+Compare original and advanced retrieval on the same questions: evidence relevance,
+answer support, citations, latency and model usage/cost when available. Do not
+change the default strategy merely because the helper functions run.
+
+The GitHub repository defines advanced retrieval in `retrieveChunks()`, but its
+worker calls the basic `answerQuery()` instead. Our implementation must connect
+the advanced functions to the actual answer flow.
+
+## Notes for the implementing agent
+
+- Reuse Python 3.12, uv, existing local embeddings, Qdrant, configured Gemini/Qwen
+  and environment-supplied model IDs. Do not copy the mentor's OpenAI setup or
+  chunk defaults unnecessarily.
+- Controllers handle HTTP, services coordinate workflows, repositories handle
+  persistence and Pydantic models define contracts. API/CLI/worker reuse services.
+  Follow the existing migration prerequisites in progress.md in small slices.
+- Queue internal document IDs, not PDF bytes, caller paths or credentials. Resolve
+  files on the server. Preserve authorization, provenance and deterministic IDs.
+- No query queue, UI, cloud deployment, SQL expansion, CrossEncoder or LangGraph
+  implementation as part of these steps. Queue retries are ingestion retries.
+- Preserve unrelated work, secrets, private PDFs, employee fixtures and the paused
+  weather exercise. Do not commit/push unless requested. Never log prompts,
+  credentials, balances or raw errors.
+- Mock external APIs in unit tests. Separate live integration evidence from
+  offline tests. Run `uv sync`, `uv run pytest`, `uv run ruff check .` and
+  `uv run ruff format --check .`; report real failures, including the known
+  formatting failure in `scripts/tool_calling_exercise.py` without changing it.
+- At the end of each agreed step, explain what changed, how to use it and what
+  passed/failed. Update progress.md and the short handoff; mirror milestone changes
+  in the linked Notion tracker. Mark acceptance complete only with evidence.

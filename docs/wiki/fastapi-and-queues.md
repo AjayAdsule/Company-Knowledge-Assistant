@@ -12,8 +12,6 @@ Uploading should return a job reference while CPU-heavy PDF embedding runs outsi
 
 `src/company_rag/Target: controllers/, models/, services/, repositories/, ingestion/, integrations/, workers/, core/`
 
-Current source paths are authoritative; the layered folders are only scaffolded.
-
 ## Flow
 
 ```text
@@ -39,4 +37,4 @@ Demo IDs cannot authenticate HTTP requests. Bound upload sizes, reject invalid P
 
 ## Progress
 
-User authorized FastAPI uploads and selected BullMQ. Only package scaffolding and architecture design exist; runtime migration, dependencies, Redis/Compose, routes and worker are pending. Read ../architecture.md.
+User authorized FastAPI uploads and selected BullMQ. The shared ingestion service handles local policies. HTTP dependencies, Redis/Compose, upload storage, routes and worker are pending. See [architecture](../architecture.md).

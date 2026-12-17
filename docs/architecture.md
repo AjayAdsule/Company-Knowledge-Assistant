@@ -5,9 +5,9 @@
 ## Current decision
 
 The user prioritized project structure before upload routes and selected BullMQ
-for background indexing. Empty package boundaries are created under company_rag;
-existing working modules have not yet been migrated. The files in the tree below
-are the target layout, not claims that API or queue functionality exists.
+for background indexing. The CLI now uses shared ingestion, retrieval,
+policy and leave services. Repositories handle local policy paths, Qdrant and
+the fictional employee CSV. The tree also shows future HTTP and queue components.
 
 FastAPI will use controllers built with APIRouter. Controllers handle HTTP;
 services coordinate work; repositories access storage; models define schemas.
@@ -27,15 +27,17 @@ src/company_rag/
 ├── models/
 │   ├── document.py                 # Document metadata and upload response
 │   ├── job.py                      # Job payload/status response
-│   ├── query.py                    # Query/answer/citation schemas
+│   ├── query.py                    # Question input
+│   ├── answers.py                  # Answer and citation schemas
 │   └── user.py                     # Trusted user-context schema
 ├── services/
 │   ├── ingestion_service.py        # Load → chunk → embed → persist
 │   ├── document_service.py         # Save upload → enqueue document ID
-│   ├── policy_service.py           # Guard → retrieve → answer → validate
+│   ├── retrieval_service.py        # Guard, embed and search
+│   ├── policy_service.py           # Retrieve → answer → validate
 │   └── leave_service.py            # Authorize → read → validate balance
 ├── repositories/
-│   ├── document_repository.py      # Safe stored PDF paths and metadata
+│   ├── document_repository.py      # Local policy IDs, future upload storage
 │   ├── vector_repository.py        # Qdrant collection/query/upsert operations
 │   ├── employee_repository.py      # Current CSV; later PostgreSQL
 │   └── job_repository.py           # Read queue job state for permitted caller
@@ -111,22 +113,14 @@ Queue retries are ingestion infrastructure, distinct from the deferred LangGraph
 answer-judge retry phase. Keep queue retry policy explicit rather than inheriting
 an untested default.
 
-## Migration order
+## Implemented boundaries
 
-1. Move Pydantic schemas into models; retain import compatibility where needed.
-2. Move loader/chunker/embeddings into ingestion; update tests and imports.
-3. Extract Qdrant, file and employee persistence into repositories.
-4. Extract workflows into services; make existing CLI commands call them.
-5. Verify existing behavior and model-call counts after migration.
-6. Add FastAPI app/controllers with health and bounded PDF upload schemas.
-7. Add BullMQ/Redis and shared file storage through local Compose, with a worker
-   entry point, bounded jobs and status endpoints. Preserve existing Qdrant data.
-8. Test upload → enqueue → worker → Qdrant and error/status paths with mocks and
-   controlled integration checks. Never call live LLMs in unit tests.
-
-The current step establishes package boundaries and this design. Runtime code
-still lives at its existing paths until the migration steps are implemented;
-no new FastAPI/BullMQ dependencies or services are installed in this step.
+The [ingestion guide](wiki/indexing.md) shows the single-file and batch paths.
+The existing CLI modules preserve imports and delegate to the shared services.
+The policy repository currently resolves local policy IDs. A future upload
+repository must associate server-generated IDs with owners and durable paths
+before those uploads can safely join the searchable corpus. See the
+[progress tracker](progress.md) for remaining work.
 
 References: [FastAPI multiple-file applications](https://fastapi.tiangolo.com/tutorial/bigger-applications/)
 and [BullMQ Python introduction](https://docs.bullmq.io/python/introduction).

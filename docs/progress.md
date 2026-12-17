@@ -1,6 +1,6 @@
 # Project progress tracker
 
-> Single local source of current task status. Reviewed 2026-12-16.
+> Single local source of current task status. Reviewed 2026-12-17.
 
 [Wiki home](README.md) · [Architecture](architecture.md) · [Notion tracker](https://app.notion.com/p/434afd1cf09b81edb06dec25318a95ac)
 
@@ -9,7 +9,25 @@
 Policy RAG and protected fictional leave-record tools are implemented. The
 ToolMessage conversational flow passes offline tests; live verification is still
 pending. The user now prioritizes a layered FastAPI upload backend with BullMQ.
-Only package boundaries and the architecture design exist for that backend.
+A1 and A2 are complete for local policies. Next is A3a, the FastAPI app and health check.
+The user wants guided implementation in small steps: upload route, ingestion
+queue and worker first, then query rewriting, step-back, decomposition, HyDE
+and rank fusion. None of these new runtime features is complete.
+
+## Learning and implementation agreement
+
+Implement one small, reviewable checkpoint per session/request, not the entire
+pipeline in one section. First explain the concept, the problem it solves, where
+it fits, its inputs/outputs and one concrete example. Then implement that slice,
+run its relevant checks and explain the result before proceeding to the next
+checkpoint with the user. Do not automatically implement all A/B tasks at once.
+Preserve the paused learning exercise. No commit/push unless requested.
+
+The immediate destination is **PDF upload → durable storage → BullMQ/Redis →
+separate worker → load/chunk/embed → Qdrant → job status**.
+
+See [single-document ingestion](wiki/indexing.md) for the completed prerequisite.
+Continue with A3a when requested.
 
 ## Completed and evidenced work
 
@@ -30,7 +48,8 @@ Only package boundaries and the architecture design exist for that backend.
 | Tool preview / direct execution | Verified live | E002 selected the tool; execution returned 24 annual and 1 sick day in the observed fixture |
 | Conversational ToolMessage round trip | Implemented offline | Two model requests, matching ID/history, output fact/sentence checks; live output pending |
 | Model-call logging | Implemented; logs verified live | Start/return/error, duration, safe metadata; terminal colors checked offline |
-| Layered backend folders | Scaffold only | controllers/models/services/repositories/ingestion/integrations/workers/core exist; runtime code not migrated |
+| Layered backend migration | A1 complete | Shared models, ingestion, repositories and services with CLI compatibility |
+| Single-policy ingestion | A2 verified locally | One PDF produced 8 points twice, all five produced 33 in isolated Qdrant |
 | Wiki and tracking | Documentation update | Topic wiki, short handoff and this tracker; Notion reconciliation is reported separately |
 
 No completion percentage is used: implementation, test coverage and acceptance
@@ -40,17 +59,22 @@ claim later phases are complete because helper functions exist.
 
 ## Next tasks — current priority order
 
-- [ ] **A1: Migrate existing modules into the layered layout.** Move schemas to
-  models, PDF components to ingestion, persistence to repositories and workflows
-  to services. Update imports/CLI/tests. Acceptance: existing CLI behavior and
-  model-call counts still pass; no broken imports or duplicated implementations.
-- [ ] **A2: Extract reusable single-document ingestion.** Take a server-resolved
-  document ID/path rather than scanning every policy PDF. Reuse loading, chunking,
-  embedding and deterministic upserts. Acceptance: two files retain separate
-  source/page IDs, empty PDFs fail clearly, repeat unchanged ingestion is stable.
+- [x] **A1a: Explain upload layers and move existing Pydantic contracts.** Canonical
+  classes live in models/user.py, query.py, answers.py, guardrails.py, leave.py
+  and tools.py. Old import paths re-export the same classes; configuration stays
+  in config.py. See [models wiki](wiki/models.md).
+- [x] **A1b** Move the loader, chunker and embedding factory into ingestion/.
+- [x] **A1c** Extract policy file, Qdrant and employee CSV repositories.
+- [x] **A1d** Share ingestion, retrieval, policy and leave services across callers.
+- [x] **A1** Verify CLI compatibility, guard ordering and model-call counts.
+- [x] **A2** Process one local policy by its data-relative document ID. Verify
+  separate sources, page metadata, invalid files and unchanged repeat indexing.
 - [ ] **A3: Add FastAPI application/controllers.** Health, bounded PDF upload and
   typed responses; configure app lifecycle. Check official APIs/package resolution
   before adding fastapi, uvicorn and multipart support.
+  Learn separately: **A3a** app factory + GET /health; **A3b** upload contracts
+  and bounded multipart validation, completed with A4 storage/access checks.
+  Do not claim a document is queued/indexed before those stages are connected.
 - [ ] **A4: Add document repository and access boundary.** Server-generated paths,
   persistent file storage, upload/job ownership and explicit local-auth boundary.
   No demo role/ID selection as public authentication. Acceptance: traversal,
@@ -58,6 +82,9 @@ claim later phases are complete because helper functions exist.
 - [ ] **A5: Add Python BullMQ + local Redis worker.** Use Compose and shared file
   storage; preserve existing Qdrant data. Queue document IDs, not bytes or caller
   paths. Return HTTP 202 only after enqueue succeeds; handle enqueue failure.
+  Learn separately: **A5a** local Redis/Compose and connection lifecycle;
+  **A5b** producer + upload enqueue handoff; **A5c** separate worker calling the
+  A2 service. Explain each boundary and verify it before adding the next.
 - [ ] **A6: Add authorized job status.** GET /jobs/{id}; safe completed/failed/
   missing states and ownership checks. Acceptance includes duplicate delivery,
   worker failure, cleanup/retention and API/worker storage visibility.
@@ -69,6 +96,40 @@ FastAPI and BullMQ are authorized next scope; they are not installed or running
 in this repo. Do not add an unrelated query queue, UI, autonomous agents or cloud
 deployment as part of upload ingestion.
 
+## After A7 — advanced retrieval, one strategy at a time
+
+Reference: [mentor repository](https://github.com/piyushgarg-dev/advance-rag-pipeline/tree/3b8528262f3cb21087c626bbe6b119b7e101dcf0).
+Static review found that `retrieveChunks()` defines the advanced strategies,
+but the running worker calls single-query `answerQuery()` instead. Our acceptance
+must verify the selected strategy is connected to the actual answer workflow.
+
+- [ ] **B1: Record the original-query baseline.** Use a fixed supported policy
+  question set and source/page evidence; record retrieval quality and timing.
+- [ ] **B2: Query rewriting only.** Explain clearer wording versus changed
+  intent; add ChatPromptTemplate + Pydantic output, bounded validation and safe
+  fallback. Compare original versus rewritten retrieval before continuing.
+- [ ] **B3: Step-back only.** Add one broader question; compare its real retrieved
+  evidence with the original. Broader context must not replace specific rules.
+- [ ] **B4: Decomposition only.** Generate bounded, distinct subquestions for a
+  multi-part question; retrieve each and preserve chunk IDs/source/page metadata.
+- [ ] **B5: HyDE only.** Generate and embed a hypothetical passage to search
+  existing document vectors. Never store/cite it as policy evidence or feed it
+  to the answer as an established fact. Compare with baseline retrieval.
+- [ ] **B6: Combine searches with RRF.** Explicitly include original-query
+  retrieval, deduplicate by stable chunk ID and sum `1 / (rrf_k + rank)` using
+  one-based ranks. Bound variants/searches/results; preserve provenance and
+  matched labels. Test ranking arithmetic, duplicates, empty lists and limits.
+- [ ] **B7: Connect and evaluate advanced answers.** Original question + selected
+  real chunks → existing structured answer/citation/output checks. Verify the
+  real service/CLI path, compare quality, latency and model usage, and document
+  observed limits before changing the default retrieval strategy.
+
+These are planned steps, not implementation evidence. Reuse configured
+Gemini/Qwen and existing compatible document/query embeddings. Do not copy the
+mentor's OpenAI dependencies or chunk settings by default. RRF combines ranks;
+CrossEncoder reranking, judge/LangGraph retries, SQL, UI and query queues remain
+outside these steps. Unit tests mock external APIs; live checks are separate.
+
 ## Open acceptance and deferred work
 
 - [ ] User live check of `uv run python -m company_rag.tool_answer --demo-user E002`.
@@ -78,7 +139,7 @@ deployment as part of upload ingestion.
 - [ ] Real token/session authentication and full independent document authorization.
 - [ ] General sensitive-data checks and semantic faithfulness evaluation.
 - [ ] PostgreSQL/SQLAlchemy and read-only employee/form tools beyond the CSV demo.
-- [ ] Step-back, rewriting, decomposition, HyDE/RRF and reranking with measured comparisons.
+- [ ] Advanced retrieval acceptance: B1–B7 above; separate reranking remains deferred.
 - [ ] Separate judge and LangGraph feedback retries: at most three after the initial attempt.
 - [ ] Full 30-question evaluation, tracing and API production acceptance.
 
@@ -89,10 +150,16 @@ Ruff lint passed. Full formatting fails only on the paused weather exercise at
 scripts/tool_calling_exercise.py; application source/test formatting passes.
 No live LLM calls were made by the assistant during documentation work. The
 weather exercise remains unchanged. New doc links and navigation are checked
-separately. This documentation update reran the suite: 270 passed in 1.32s,
+separately. The 2026-12-16 documentation update reran the suite: 270 passed in 1.32s,
 sync and lint passed, and all 131 local Markdown link targets across 27 documents
 resolved. Full formatting still flags only the unchanged weather exercise.
 Do not treat an expected example as a live test result.
+The 2026-12-17 update changes the learning plan and handoff only; no new runtime
+feature or live integration acceptance is claimed. Checks for this edit: uv sync
+passed, 270 offline tests passed in 1.31s, Ruff lint and `git diff --check` passed.
+Full formatting still fails only on the unchanged paused weather exercise.
+Initial uv commands could not write the external cache; approved reruns passed
+except for that known formatting failure. No live model calls were made.
 
 ## Where tracking lives
 
@@ -100,5 +167,28 @@ Do not treat an expected example as a live test result.
 - Notion: external milestone/acceptance mirror; retain original phase history.
 - Notion was reconciled on 2026-12-16: current checkpoint, phase evidence and
   the A1–A7 API/BullMQ priority queue are saved; mentor-reference notes preserved.
+- The 2026-12-17 learning pace and A/B milestones were mirrored in Notion;
+  all newly planned implementation/acceptance steps remain unchecked.
 - baseline-results.md and learning-notes.md: observed evidence, not a second roadmap.
 - project-handoff.md: short resume pointer; historical sessions are archived.
+
+## A1a verification — 2026-12-17
+
+Moved eight existing Pydantic contracts into six models modules, preserving
+validation and schema names. Application imports use canonical locations; old
+public paths re-export the same classes. No settings/workflows were moved.
+uv sync passed; all 278 offline tests passed (including eight import-identity
+checks); lint and source/test formatting passed. Full formatting still flags only
+the untouched weather exercise. No dependencies, live model calls or commits.
+
+## A1b–A2 verification — 2026-12-17
+
+The first migration run exposed a stale mock in the prompt test. The unintended
+classifier connection failed. Corrected the target and added a suite-wide socket
+block. The final suite passed 290 offline tests. Sync, Ruff lint and source/test
+formatting passed. Full formatting still flags the paused weather exercise.
+
+Real policy PDFs and the cached embedding model were checked against isolated
+in-memory Qdrant. Leave produced 8 points twice. The full set produced 33.
+The Docker collection was not modified. Upload IDs, ownership and the worker
+remain future work. The Notion mirror was unavailable for this checkpoint.

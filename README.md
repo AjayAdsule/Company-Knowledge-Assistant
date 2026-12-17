@@ -194,6 +194,15 @@ uv run company-rag smoke
 Makes one live request and reports the selected provider and configured model
 ID. This checks connectivity, not retrieval or the complete tool round trip.
 
+### Index one policy PDF
+
+```bash
+uv run python -m company_rag.indexing --document policies/leave_policy.pdf
+```
+
+Use an existing policy ID relative to `data/`. This reads only the selected
+PDF. The final count covers the entire collection. See the [ingestion guide](docs/wiki/indexing.md).
+
 ### Index all policy PDFs
 
 ```bash
@@ -296,11 +305,13 @@ contents must stay out of commits and diagnostic logs.
 ```text
 src/company_rag/
 ├── config.py                 # Environment settings and provider requirements
-├── cli.py                    # Provider construction and connectivity smoke
-├── document_loader.py        # PDF text and source/page metadata
-├── chunking.py               # Split Documents while preserving metadata
-├── embeddings.py             # Build the configured local embedding model
-├── indexing.py               # Persist all policy PDFs with deterministic IDs
+├── cli.py                    # Connectivity smoke
+├── models/                   # Pydantic contracts
+├── integrations/llm.py       # Gemini and Qwen model construction
+├── ingestion/                # PDF loader, chunking and embeddings
+├── repositories/             # Policy files, employee CSV and Qdrant
+├── services/                 # Ingestion, retrieval, policy answers and leave reads
+├── indexing.py               # CLI for one policy or all policies
 ├── retrieval.py              # Screen question and query Qdrant
 ├── input_guardrails.py       # Local question schema and length checks
 ├── scope_guardrails.py       # Policy scope/injection classifier
