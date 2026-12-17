@@ -7,6 +7,7 @@
 | Need | Page |
 | --- | --- |
 | What is complete, pending and next? | [Project progress tracker](progress.md) |
+| Where did an old Python file move? | [Old and current filenames](file-map.md) |
 | Resume a session | [Short handoff](project-handoff.md) |
 | Run the application | [Project README](../README.md) |
 | Controllers/services/repositories/models design | [Backend architecture](architecture.md) |
