@@ -49,22 +49,15 @@ Input data → Pydantic model validation → service uses the validated contract
                                   invalid → stop with a validation error
 ```
 
-## Compatibility and boundaries
+## Imports and verification
 
-Existing modules re-export these same classes so earlier imports keep working.
-For example, authorization.UserContext and models.user.UserContext refer to one
-class, not two copied implementations. Application consumers use canonical paths.
-Configuration BaseSettings remain in config.py; they read environment settings,
-not API/domain payloads. Dataclasses such as LeaveToolSelection and exception
-types remain with their workflows in this step.
-
-## Verification and status
+Import schemas directly from their defining modules. For example, use
+`from company_rag.models.user import UserContext`. Settings live in
+`core/config.py`. The old compatibility modules have been removed.
 
 ```bash
-uv run pytest tests/test_model_imports.py tests/test_input_guardrails.py tests/test_answer_generation.py tests/test_authorization.py
+uv run pytest tests/test_input_guardrails.py tests/test_answer_generation.py tests/test_authorization.py
 ```
 
-A1a changes locations and imports, preserving fields, validators and model names.
-Existing schema and orchestration tests provide behavioral regression coverage;
-compatibility tests verify class identity. No model APIs, database operations or
-new dependencies are needed. See [indexing](indexing.md) for the migrated ingestion service. HTTP uploads are pending.
+These checks exercise the schema rules without provider calls. See
+[indexing](indexing.md) for the ingestion service.

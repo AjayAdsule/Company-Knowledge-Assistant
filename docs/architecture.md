@@ -19,7 +19,7 @@ design. Dependencies and compatibility must be verified before installation.
 
 ```text
 src/company_rag/
-├── app.py                          # Future FastAPI app factory and lifespan
+├── main.py                         # Future FastAPI app factory and lifespan
 ├── controllers/
 │   ├── documents.py                # POST /documents: upload PDF
 │   ├── jobs.py                     # GET /jobs/{id}: authorized status lookup
@@ -45,15 +45,15 @@ src/company_rag/
 │   ├── pdf_loader.py
 │   ├── chunking.py
 │   └── embeddings.py
-├── integrations/
-│   ├── llm.py                     # Gemini/Qwen model construction
-│   └── bullmq.py                  # Queue producer and connection handling
+├── cli.py                         # Current terminal commands
+├── guardrails/                    # input.py, scope.py, output.py
+├── llm/                           # provider.py, prompts.py and tool modules
 ├── workers/
 │   └── indexing_worker.py         # BullMQ worker calls ingestion service
 └── core/
-    ├── settings.py
-    ├── logging.py
-    └── security.py                # Independent permission enforcement
+    ├── config.py
+    ├── logger.py
+    └── authorization.py                # Independent permission enforcement
 ```
 
 API schemas are Pydantic models. They are distinct from future SQLAlchemy ORM
@@ -116,7 +116,7 @@ an untested default.
 ## Implemented boundaries
 
 The [ingestion guide](wiki/indexing.md) shows the single-file and batch paths.
-The existing CLI modules preserve imports and delegate to the shared services.
+The company-rag command delegates to shared services through cli.py.
 The policy repository currently resolves local policy IDs. A future upload
 repository must associate server-generated IDs with owners and durable paths
 before those uploads can safely join the searchable corpus. See the

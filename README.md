@@ -194,10 +194,24 @@ uv run company-rag smoke
 Makes one live request and reports the selected provider and configured model
 ID. This checks connectivity, not retrieval or the complete tool round trip.
 
+### Find a command or inspect a PDF
+
+Use `uv run company-rag --help` to list commands. The old per-module entry
+points have been retired. Add `--help` after a command for its arguments.
+
+The following learning examples use the local security policy without writing
+to Qdrant. The vector preview needs the configured embedding model.
+
+```bash
+uv run python scripts/learning/inspect_pdf.py pages
+uv run python scripts/learning/inspect_pdf.py chunks
+uv run python scripts/learning/inspect_pdf.py vectors
+```
+
 ### Index one policy PDF
 
 ```bash
-uv run python -m company_rag.indexing --document policies/leave_policy.pdf
+uv run company-rag index --document policies/leave_policy.pdf
 ```
 
 Use an existing policy ID relative to `data/`. This reads only the selected
@@ -206,7 +220,7 @@ PDF. The final count covers the entire collection. See the [ingestion guide](doc
 ### Index all policy PDFs
 
 ```bash
-uv run python -m company_rag.indexing
+uv run company-rag index
 ```
 
 Finds `data/policies/*.pdf`, loads/chunks/embeds each file, and writes points to
@@ -223,7 +237,7 @@ uv run python scripts/inspect_qdrant.py
 ### Ask a policy question
 
 ```bash
-uv run python -m company_rag.answer_generation
+uv run company-rag ask
 ```
 
 Example: `What is the minimum password length?`
@@ -243,20 +257,20 @@ To inspect the retrieved context and prepared prompt instead of requesting an
 answer:
 
 ```bash
-uv run python -m company_rag.prompts
+uv run company-rag prompt
 ```
 
 Prompt preview still makes a live classifier request. The retrieval module also
 has a fixed demonstration question:
 
 ```bash
-uv run python -m company_rag.retrieval
+uv run company-rag retrieve
 ```
 
 ### Ask for your fictional leave balance
 
 ```bash
-uv run python -m company_rag.tool_answer --demo-user E002
+uv run company-rag leave --demo-user E002
 ```
 
 Ask: `How much annual leave do I have left?`
@@ -265,7 +279,7 @@ On a successful round trip, the CLI prints a checked sentence and source. Use
 `--json` to inspect the structured result:
 
 ```bash
-uv run python -m company_rag.tool_answer --demo-user E002 --json
+uv run company-rag leave --demo-user E002 --json
 ```
 
 The sentence format is deliberately narrow: both remaining balances, singular or
@@ -277,11 +291,11 @@ The earlier teaching commands remain available:
 
 | Command | Behavior |
 | --- | --- |
-| `uv run python -m company_rag.session E002` | Resolve a demo ID and stored role; no model call. |
-| `uv run python -m company_rag.leave_balances --demo-user E002` | Read that user's balance with permission checks; no model call. |
-| `uv run python -m company_rag.leave_balances --demo-user E002 --target E001` | Check explicit cross-employee access; denied for the demo employee E002. |
-| `uv run python -m company_rag.tool_preview --demo-user E002` | One model selection request; validate the proposal without executing it. |
-| `uv run python -m company_rag.tool_execution --demo-user E002` | One selection request; execute at most once and return checked balance JSON. |
+| `uv run company-rag session E002` | Resolve a demo ID and stored role; no model call. |
+| `uv run company-rag balance --demo-user E002` | Read that user's balance with permission checks; no model call. |
+| `uv run company-rag balance --demo-user E002 --target E001` | Check explicit cross-employee access; denied for the demo employee E002. |
+| `uv run company-rag tool-preview --demo-user E002` | One model selection request; validate the proposal without executing it. |
+| `uv run company-rag tool-execute --demo-user E002` | One selection request; execute at most once and return checked balance JSON. |
 
 ### Model calls and data flow
 
@@ -304,27 +318,14 @@ contents must stay out of commits and diagnostic logs.
 
 ```text
 src/company_rag/
-├── config.py                 # Environment settings and provider requirements
-├── cli.py                    # Connectivity smoke
+├── cli.py                    # All company-rag subcommands
+├── core/                     # Settings, logging and authorization
 ├── models/                   # Pydantic contracts
-├── integrations/llm.py       # Gemini and Qwen model construction
-├── ingestion/                # PDF loader, chunking and embeddings
+├── guardrails/               # Question validation, scope and citation checks
+├── ingestion/                # PDF loading, chunking and local embeddings
 ├── repositories/             # Policy files, employee CSV and Qdrant
 ├── services/                 # Ingestion, retrieval, policy answers and leave reads
-├── indexing.py               # CLI for one policy or all policies
-├── retrieval.py              # Screen question and query Qdrant
-├── input_guardrails.py       # Local question schema and length checks
-├── scope_guardrails.py       # Policy scope/injection classifier
-├── prompts.py                # Policy prompt and context assembly
-├── answer_generation.py      # Structured policy answers and citation checks
-├── authorization.py          # UserContext and leave-record access rules
-├── session.py                # Fictional demo-user lookup
-├── leave_balances.py         # Authorized read-only CSV balance lookup
-├── tools.py                  # Own-balance tool bound to backend identity
-├── tool_preview.py           # Tool selection and retained model/history
-├── tool_execution.py         # Single controlled execution and output checks
-├── tool_answer.py            # ToolMessage round trip and final answer checks
-└── llm_logging.py            # Safe model invocation logs and terminal colors
+└── llm/                      # Provider setup, prompts and controlled tools
 
 tests/                       # Offline tests with mocks and synthetic fixtures
 docs/                        # Flow diagrams, learning notes and handoff
@@ -364,10 +365,10 @@ uv run ruff format --check .
 ```
 
 Tests use mocks and temporary fictional records; unit tests make no live API
-calls. The most recent implementation check passed **270 tests**, sync and lint.
+calls. The most recent implementation check passed **297 tests**, sync and lint.
 Full formatting currently flags the pre-existing paused weather exercise at
-`scripts/tool_calling_exercise.py`; source/test formatting passes. That exercise
-has been preserved as written.
+`scripts/learning/tool_calling_exercise.py`; source/test formatting passes. That exercise
+keeps its original logic and formatting with updated imports.
 
 To format application source and tests:
 

@@ -15,7 +15,7 @@ the question says “I am HR.”
 
 ## Files and functions
 
-`src/company_rag/authorization.py` contains:
+The user schema lives in `models/user.py`. Permission checks live in `core/authorization.py`.
 
 - `UserContext`: a Pydantic model requiring a nonblank string employee ID and an
   explicit `employee` or `hr` role, matching the fixture roles. Extra fields and
@@ -43,9 +43,9 @@ This is a synthetic test-session example; do not let users select their role in
 an application. Run it in Python from the project environment:
 
 ```python
-from company_rag.authorization import (
+from company_rag.models.user import UserContext
+from company_rag.core.authorization import (
     AuthorizationError,
-    UserContext,
     authorize_leave_read,
 )
 
@@ -90,7 +90,7 @@ balance reader has now been added, as described below. The existing
 policy-answer CLI remains unchanged. Backend authorization is therefore still
 incomplete until data-access paths call the checks with trusted identity.
 
-## Demo user lookup: session.py
+## Demo user lookup: services/leave_service.py
 
 `load_demo_user(employee_id)` now reads `data/fixtures/employees.csv` using
 Python's built-in `csv.DictReader`. Each CSV row becomes a dictionary keyed by
@@ -102,7 +102,7 @@ files, missing required columns and invalid roles stop the lookup.
 The module's `main()` provides a local demonstration:
 
 ```bash
-uv run python -m company_rag.session E002
+uv run company-rag session E002
 ```
 
 The inspected fictional fixture returns `employee_id="E002", role="employee"`.
@@ -112,8 +112,8 @@ possible in this demo; it is not evidence of login or a trusted production sessi
 Never expose this user selector as authentication in an API.
 
 ```python
-from company_rag.session import load_demo_user
-from company_rag.authorization import authorize_leave_read
+from company_rag.services.leave_service import load_demo_user
+from company_rag.core.authorization import authorize_leave_read
 
 user = load_demo_user("E002")  # Demo selection; role comes from the CSV.
 authorize_leave_read(user, "E002")  # Own-record access passes.
@@ -124,7 +124,7 @@ authorize_leave_read(user, "E002")  # Own-record access passes.
 lookup, invalid IDs and roles, duplicate IDs, file errors, CLI output and the
 permission check. It does not depend on the ignored local employee dataset.
 
-## Authorized balance reads: leave_balances.py
+## Authorized balance reads: services/leave_service.py
 
 `get_leave_balance(user, target_employee_id)` connects the permission check to
 an actual read-only CSV lookup. It first calls `authorize_leave_read()`. Only if
@@ -141,13 +141,13 @@ none becomes a made-up zero balance. Other employee fields are not returned.
 Try own-record access:
 
 ```bash
-uv run python -m company_rag.leave_balances --demo-user E002
+uv run company-rag balance --demo-user E002
 ```
 
 Try a denied cross-employee read (the selected E002 fixture is an employee):
 
 ```bash
-uv run python -m company_rag.leave_balances --demo-user E002 --target E001
+uv run company-rag balance --demo-user E002 --target E001
 ```
 
 The second command prints a permission error, exits with status 1 and returns no
@@ -155,10 +155,10 @@ balance. To exercise HR access, use a fictional HR employee ID actually present
 in the local fixture as `--demo-user`, with the desired `--target`.
 
 ```text
-session.py: load demo ID and stored role
+services/leave_service.py: load demo ID and stored role
     → UserContext
-    → leave_balances.py: get_leave_balance(context, target)
-    → authorization.py: authorize_leave_read(context, target)
+    → services/leave_service.py: get_leave_balance(context, target)
+    → core/authorization.py: authorize_leave_read(context, target)
         denied → error, no balance-file open
         allowed → read target row → validate LeaveBalance → return JSON
 ```
@@ -177,7 +177,7 @@ Next learning step: run the allowed and denied examples and understand where the
 read stops. The current policy question/answer CLI remains unchanged; no routing,
 LLM tool binding, token verification or PostgreSQL is added in this step.
 
-## Own-balance tool: tools.py
+## Own-balance tool: llm/tools.py
 
 `create_leave_balance_tool(user)` is a function, not a class. It receives a
 backend-supplied `UserContext` and returns a LangChain tool named
@@ -204,8 +204,8 @@ not a general employee lookup. The existing reader still checks permission.
 Try it directly by running `uv run python` and pasting:
 
 ```python
-from company_rag.session import load_demo_user
-from company_rag.tools import create_leave_balance_tool
+from company_rag.services.leave_service import load_demo_user
+from company_rag.llm.tools import create_leave_balance_tool
 
 user = load_demo_user("E002")  # Local demo selection, not authentication.
 balance_tool = create_leave_balance_tool(user)

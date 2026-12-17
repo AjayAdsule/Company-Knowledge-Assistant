@@ -16,8 +16,8 @@ live verification of the newest conversational tool answer is still pending.
 The user now requests layered controller/service/repository/model architecture,
 FastAPI PDF uploads and BullMQ ingestion queues. Use Python BullMQ with local
 Redis and a separate worker. This explicit queue authorization supersedes earlier
-instructions deferring queues, only for document ingestion. First migrate working
-code into the architecture; existing new folders are scaffolding, not completion.
+instructions deferring queues, only for document ingestion. A1 and A2 are complete for local policies.
+Use the unified company-rag CLI. The next checkpoint is A3a when requested.
 See tasks A1–A7 in progress.md. Do not expand to query queues, UI, autonomous agents
 or cloud deployment without a new explicit request.
 

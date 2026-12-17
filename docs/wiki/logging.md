@@ -10,7 +10,7 @@ A provider failure and a local KeyError need different diagnosis; a single gener
 
 ## Source and responsibility
 
-`src/company_rag/llm_logging.py: invoke_model/configure_logging/safe_error_details`
+`src/company_rag/core/logger.py: invoke_model/configure_logging/safe_error_details`
 
 ## Flow
 
@@ -25,7 +25,7 @@ Operations include smoke, scope_classifier, answer_generation, tool_selection an
 ## Try it
 
 ```text
-NO_COLOR=1 uv run python -m company_rag.tool_preview --demo-user E002
+NO_COLOR=1 uv run company-rag tool-preview --demo-user E002
 ```
 
 Commands with model invocations are live and may incur provider charges. No

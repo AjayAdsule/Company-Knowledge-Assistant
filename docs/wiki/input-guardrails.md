@@ -10,10 +10,9 @@ Bad input should fail early, and unsupported instructions should stop before emb
 
 ## Source and responsibility
 
-Pydantic contract definitions now live in [models/](models.md). Original modules
-retain compatibility imports.
+Pydantic contract definitions now live in [models/](models.md).
 
-`src/company_rag/input_guardrails.py: QuestionInput/validate_question; scope_guardrails.py: ScopeDecision/guard_question`
+`src/company_rag/guardrails/input.py: QuestionInput/validate_question; guardrails/scope.py: ScopeDecision/guard_question`
 
 ## Flow
 
@@ -28,7 +27,7 @@ MAX_QUESTION_LENGTH defaults to 2000. Decisions: allow, out_of_scope, needs_clar
 ## Try it
 
 ```text
-uv run python -m company_rag.prompts
+uv run company-rag prompt
 ```
 
 Commands with model invocations are live and may incur provider charges. No

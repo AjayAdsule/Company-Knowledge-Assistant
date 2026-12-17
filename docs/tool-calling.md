@@ -3,7 +3,7 @@
 > Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
 
 For the complete implemented round trip, read [tool.md](tool.md). The sections
-below retain the step-by-step learning history. tool_answer.py now adds the
+below retain the step-by-step learning history. llm/tool_answer.py now adds the
 second model call and checked conversational output; live verification of that
 new command is pending.
 
@@ -18,7 +18,7 @@ provides the tool definition to the model. The model can return a proposed call
 in `AIMessage.tool_calls`. Python must validate that proposal before deciding to
 execute anything. Binding alone does not execute the function.
 
-## What tool_preview.py does
+## What llm/tool_preview.py does
 
 `preview_leave_tool_call(question, user)`:
 
@@ -56,7 +56,7 @@ request. It does not send fixture rows or the stored balance to the model.
 From the project root:
 
 ```bash
-uv run python -m company_rag.tool_preview --demo-user E002
+uv run company-rag tool-preview --demo-user E002
 ```
 
 At the prompt, ask:
@@ -113,13 +113,13 @@ names from a model response or allow model-supplied session identity.
 References: [LangChain tool calling](https://docs.langchain.com/oss/python/langchain/models#tool-calling)
 and [Gemini bind_tools API](https://reference.langchain.com/python/langchain-google-genai/chat_models/ChatGoogleGenerativeAI/bind_tools).
 
-## Resumed step: controlled execution in tool_execution.py
+## Resumed step: controlled execution in llm/tool_execution.py
 
 The earlier preview remains selection-only. A separate command now executes the
 checked own-balance request and returns its data directly:
 
 ```bash
-uv run python -m company_rag.tool_execution --demo-user E002
+uv run company-rag tool-execute --demo-user E002
 ```
 
 Ask “How much annual leave do I have left?” This makes one model-selection
@@ -183,7 +183,7 @@ instead of raising KeyError. Standard provider IDs containing letters, numbers,
 underscores or hyphens are shown; other forms are represented by a placeholder.
 The ID is still diagnostic metadata here, not yet preserved for a ToolMessage.
 
-`llm_logging.py` uses Python's standard logging library, with no new package.
+`core/logger.py` uses Python's standard logging library, with no new package.
 `invoke_model(model, messages, operation=...)` wraps the existing invoke call:
 
 - INFO: invocation started, with operation name.
@@ -229,5 +229,5 @@ terminal. Redirected logs, TERM=dumb and the presence of NO_COLOR produce plain
 text. JSON on stdout is unchanged. To disable colors explicitly:
 
 ```bash
-NO_COLOR=1 uv run python -m company_rag.tool_preview --demo-user E002
+NO_COLOR=1 uv run company-rag tool-preview --demo-user E002
 ```

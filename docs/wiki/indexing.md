@@ -14,7 +14,7 @@ and a future worker can use the same Python function without copying indexing lo
 
 ```mermaid
 flowchart TD
-    CLI["indexing.py"] -->|no flag| List["document_repository.py · list_policy_ids"]
+    CLI["cli.py"] -->|no flag| List["document_repository.py · list_policy_ids"]
     List -->|each ID| Service["ingestion_service.py · IngestionService.ingest_document"]
     CLI -->|--document| Service
     Call["ingestion_service.py · ingest_document(id)"] --> Service
@@ -31,8 +31,8 @@ flowchart TD
 With local Qdrant running and EMBEDDING_MODEL configured, choose one command.
 
 ```bash
-uv run python -m company_rag.indexing --document policies/leave_policy.pdf
-uv run python -m company_rag.indexing
+uv run company-rag index --document policies/leave_policy.pdf
+uv run company-rag index
 ```
 
 The standalone Python entry point manages its own connection. Both commands

@@ -10,9 +10,9 @@ Question → validate type, whitespace and length → classify intent
   → any other decision or classifier failure → stop before retrieval
 ```
 
-`input_guardrails.py` handles deterministic local checks through `QuestionInput`.
-`scope_guardrails.py` handles model-based scope/injection screening through
-`ScopeDecision`. `retrieval.py` calls `guard_question()` before constructing either
+`guardrails/input.py` handles deterministic local checks through `QuestionInput`.
+`guardrails/scope.py` handles model-based scope/injection screening through
+`ScopeDecision`. `services/retrieval_service.py` calls `guard_question()` before constructing either
 the embedding model or Qdrant client, so direct calls to retrieval are screened
 as well as calls made through the prompt preview.
 
@@ -78,7 +78,7 @@ application checks whether the decision is exactly `allow`.
 After choosing a supported `GUARDRAIL_MODEL`, run:
 
 ```sh
-uv run python -m company_rag.prompts
+uv run company-rag prompt
 ```
 
 This command now makes a live classifier request and can incur provider charges.
@@ -101,7 +101,7 @@ does not add backend authorization, output guardrails, streaming or retry graphs
 
 `uv sync` succeeded, `uv run pytest` passed all 80 tests, and `uv run ruff check .`
 passed. Changed Python files were formatted. The full format check still flags
-preexisting blank-line formatting in `answer_generation.py`, which was left
+preexisting blank-line formatting in `services/policy_service.py`, which was left
 unchanged. No live classifier API call or Qdrant write was performed.
 
 Tests mock the classifier's structured output and all database/embedding calls.

@@ -53,7 +53,7 @@ unchanged during this baseline. Record model IDs only; never copy API keys.
 From the repository root, with the existing Qdrant server running:
 
 ```bash
-uv run python -m company_rag.answer_generation
+uv run company-rag ask
 ```
 
 Run the command separately for each question in the next table. It prompts for
@@ -168,7 +168,7 @@ To investigate retrieved context, run the existing preview and enter the same
 question:
 
 ```bash
-uv run python -m company_rag.prompts
+uv run company-rag prompt
 ```
 
 This makes a fresh classifier/search request and prints the prepared messages;

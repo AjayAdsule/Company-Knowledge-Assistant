@@ -27,6 +27,10 @@ PDF or processes a batch. See [the indexing wiki](wiki/indexing.md). Repositorie
 own local policy resolution, CSV reads and Qdrant. The CLI delegates workflows
 to services. Models remain in models/.
 
+**Pre-API cleanup complete.** Run `uv run company-rag --help` for the unified
+commands. Use `scripts/learning/inspect_pdf.py` for PDF previews. The old
+module commands and compatibility imports have been removed.
+
 **Next is A3a** when requested. Check package compatibility, then add the FastAPI app
 factory and GET /health. Upload, durable storage, authorization, BullMQ/Redis,
 worker and status endpoints are still pending.
@@ -41,7 +45,7 @@ queue, UI, SQL, reranker or LangGraph expansion in these steps.
 
 ## Verification and limits
 
-A2 verification: 290 offline tests passed, sync and lint passed.
+Cleanup verification: 297 offline tests passed, sync and lint passed.
 Cached model and in-memory Qdrant gave 8 → 8 → 33 points for leave, repeat and batch. Full formatting
 flags the paused weather exercise; source/test formatting passes. Never run paid
 model calls inside unit tests or commit credentials/private documents. Demo

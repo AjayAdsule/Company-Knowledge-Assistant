@@ -10,10 +10,9 @@ A question saying I am HR must not grant access to another employee record.
 
 ## Source and responsibility
 
-Pydantic contract definitions now live in [models/](models.md). Original modules
-retain compatibility imports.
+Pydantic contract definitions now live in [models/](models.md).
 
-`src/company_rag/authorization.py: UserContext/authorize_leave_read; services/leave_service.py: load_demo_user/get_leave_balance; repositories/employee_repository.py: find_records`
+`src/company_rag/core/authorization.py: authorize_leave_read; models/user.py: UserContext; services/leave_service.py: load_demo_user/get_leave_balance; repositories/employee_repository.py: find_records`
 
 ## Flow
 
@@ -28,7 +27,7 @@ Employees read their own leave records; HR can read all through the reader. The 
 ## Try it
 
 ```text
-uv run python -m company_rag.leave_balances --demo-user E002
+uv run company-rag balance --demo-user E002
 ```
 
 Commands with model invocations are live and may incur provider charges. No

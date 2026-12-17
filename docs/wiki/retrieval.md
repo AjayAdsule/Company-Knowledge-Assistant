@@ -25,7 +25,7 @@ Returns up to three matches with readable text and metadata. Similarity is not a
 ## Try it
 
 ```text
-uv run python -m company_rag.retrieval
+uv run company-rag retrieve
 ```
 
 Commands with model invocations are live and may incur provider charges. No

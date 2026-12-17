@@ -25,7 +25,7 @@ embed_documents takes a list of chunk strings and returns one vector per chunk. 
 ## Try it
 
 ```text
-uv run python -m company_rag.embeddings
+uv run python scripts/learning/inspect_pdf.py vectors
 ```
 
 Commands with model invocations are live and may incur provider charges. No

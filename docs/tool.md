@@ -7,7 +7,7 @@
 From the repository root, with your existing model settings in `.env`:
 
 ```bash
-uv run python -m company_rag.tool_answer --demo-user E002
+uv run company-rag leave --demo-user E002
 ```
 
 Ask: **How much annual leave do I have left?**
@@ -33,18 +33,18 @@ for displaying a balance; this round trip teaches how a model consumes tool data
 
 ```mermaid
 flowchart TD
-    A["CLI: choose fictional demo user"] --> B["session.py: load_demo_user"]
+    A["CLI: choose fictional demo user"] --> B["services/leave_service.py: load_demo_user"]
     B --> C["UserContext: employee ID and stored role"]
-    C --> D["tool_preview.py: select_leave_tool"]
+    C --> D["llm/tool_preview.py: select_leave_tool"]
     Q["Question"] --> D
     D --> E["Validate question; create tool for this user"]
     E --> F["LLM call 1: bind_tools and invoke"]
     F --> G{"Valid single own-balance request?"}
     G -->|"No selection"| N["Stop: fixed no-selection message"]
     G -->|"Invalid"| X["Stop with safe error"]
-    G -->|"Yes, with call ID"| H["tool_execution.py: execute_leave_tool_calls"]
+    G -->|"Yes, with call ID"| H["llm/tool_execution.py: execute_leave_tool_calls"]
     H --> I["Tool invoke: get_leave_balance"]
-    I --> J["authorization.py: permission check"]
+    I --> J["core/authorization.py: permission check"]
     J --> K["Read CSV; validate balance and employee ID"]
     K --> L["ToolMessage: result plus matching tool_call_id"]
     L --> M["LLM call 2: structured LeaveToolAnswer"]
@@ -56,22 +56,22 @@ flowchart TD
 
 | File | Function or object | Job |
 | --- | --- | --- |
-| `session.py` | `load_demo_user(id)` | Find one fictional CSV employee and use their stored role to build context. |
-| `authorization.py` | `UserContext` | Validate employee ID and employee/HR role; does not authenticate anybody. |
-| `authorization.py` | `authorize_leave_read(user, target)` | Allow own records or HR reads; deny other reads before balance access. |
-| `tools.py` | `create_leave_balance_tool(user)` | Return a tool whose closure remembers this backend user. |
-| `tools.py` | `get_my_leave_balance` | Accept no model arguments; call the reader for this user's own ID. Even HR uses their own ID here. |
-| `tool_preview.py` | `select_leave_tool(question, user)` | Make the first model call, check selection, and retain the model, tool, original messages and original AIMessage. |
-| `tool_preview.py` | `LeaveToolSelection` | A dataclass: a small container retaining those objects for the next step. |
-| `tool_preview.py` | `preview_leave_tool_call(...)` | Keep the existing preview interface: return checked name/args without execution. |
-| `tool_execution.py` | `execute_leave_tool_calls(...)` | Execute only the known own-balance tool, at most once; validate its output and target ID. |
-| `tool_execution.py` | `run_leave_tool(...)` | Keep the existing one-call selection/execution command returning balance JSON. |
-| `leave_balances.py` | `get_leave_balance(...)` | Check permission, read the same target's CSV record, and return only remaining days and provenance. |
-| `tool_answer.py` | `answer_leave_question(...)` | Coordinate selection, execution, ToolMessage, second request and final validation. |
-| `tool_answer.py` | `LeaveToolAnswer` | Pydantic output schema: balance fields plus the answer sentence. |
-| `tool_answer.py` | `validate_leave_answer(...)` | Reject schema errors, changed employee/balances/source and unsupported prose. |
-| `llm_logging.py` | `invoke_model(...)` | Log start/return/failure and duration without logging question, balance, credentials or response text. |
-| `config.py`, `cli.py` | `Settings`, `build_model(...)` | Use existing selected Gemini/Qwen provider, configured model ID, endpoint and credentials. |
+| `services/leave_service.py` | `load_demo_user(id)` | Find one fictional CSV employee and use their stored role to build context. |
+| `models/user.py` | `UserContext` | Validate employee ID and employee/HR role; does not authenticate anybody. |
+| `core/authorization.py` | `authorize_leave_read(user, target)` | Allow own records or HR reads; deny other reads before balance access. |
+| `llm/tools.py` | `create_leave_balance_tool(user)` | Return a tool whose closure remembers this backend user. |
+| `llm/tools.py` | `get_my_leave_balance` | Accept no model arguments; call the reader for this user's own ID. Even HR uses their own ID here. |
+| `llm/tool_preview.py` | `select_leave_tool(question, user)` | Make the first model call, check selection, and retain the model, tool, original messages and original AIMessage. |
+| `llm/tool_preview.py` | `LeaveToolSelection` | A dataclass: a small container retaining those objects for the next step. |
+| `llm/tool_preview.py` | `preview_leave_tool_call(...)` | Keep the existing preview interface: return checked name/args without execution. |
+| `llm/tool_execution.py` | `execute_leave_tool_calls(...)` | Execute only the known own-balance tool, at most once; validate its output and target ID. |
+| `llm/tool_execution.py` | `run_leave_tool(...)` | Keep the existing one-call selection/execution command returning balance JSON. |
+| `services/leave_service.py` | `get_leave_balance(...)` | Check permission, read the same target's CSV record, and return only remaining days and provenance. |
+| `llm/tool_answer.py` | `answer_leave_question(...)` | Coordinate selection, execution, ToolMessage, second request and final validation. |
+| `models/leave.py` | `LeaveToolAnswer` | Pydantic output schema: balance fields plus the answer sentence. |
+| `llm/tool_answer.py` | `validate_leave_answer(...)` | Reject schema errors, changed employee/balances/source and unsupported prose. |
+| `core/logger.py` | `invoke_model(...)` | Log start/return/failure and duration without logging question, balance, credentials or response text. |
+| `core/config.py`, `llm/provider.py` | `Settings`, `build_model(...)` | Use existing selected Gemini/Qwen provider, configured model ID, endpoint and credentials. |
 
 ## Step-by-step example
 
@@ -191,16 +191,16 @@ No live API call was made by the assistant to verify this new round trip.
 
 ```bash
 # Selection only: one model call, no execution
-uv run python -m company_rag.tool_preview --demo-user E002
+uv run company-rag tool-preview --demo-user E002
 
 # Selection and execution: one model call, balance JSON
-uv run python -m company_rag.tool_execution --demo-user E002
+uv run company-rag tool-execute --demo-user E002
 
 # Full round trip: two model calls, checked sentence
-uv run python -m company_rag.tool_answer --demo-user E002
+uv run company-rag leave --demo-user E002
 
 # Full round trip with checked JSON output for debugging
-uv run python -m company_rag.tool_answer --demo-user E002 --json
+uv run company-rag leave --demo-user E002 --json
 ```
 
 This remains separate from policy PDF RAG. No loader, chunking, embeddings or

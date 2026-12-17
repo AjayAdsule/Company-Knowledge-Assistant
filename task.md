@@ -217,7 +217,7 @@ the advanced functions to the actual answer flow.
 - Mock external APIs in unit tests. Separate live integration evidence from
   offline tests. Run `uv sync`, `uv run pytest`, `uv run ruff check .` and
   `uv run ruff format --check .`; report real failures, including the known
-  formatting failure in `scripts/tool_calling_exercise.py` without changing it.
+  formatting failure in `scripts/learning/tool_calling_exercise.py` without changing it.
 - At the end of each agreed step, explain what changed, how to use it and what
   passed/failed. Update progress.md and the short handoff; mirror milestone changes
   in the linked Notion tracker. Mark acceptance complete only with evidence.

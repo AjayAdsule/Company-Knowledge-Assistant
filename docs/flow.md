@@ -23,25 +23,25 @@ re-embed the entire PDF.
 ```mermaid
 flowchart TD
     PDF["Place PDF in data/policies/<br/>Manual action: no upload API yet"]
-    START["Run indexing.py<br/>Find policy PDFs and process each one"]
-    LOAD["document_loader.py<br/>load_pdf: read pages and metadata"]
-    SPLIT["chunking.py<br/>split_chunks: divide page text"]
-    EMBED["embeddings.py<br/>create_embeddings + embed_documents"]
-    POINTS["indexing.py<br/>UUID5 IDs + vectors + text/metadata payloads"]
+    START["company-rag index<br/>Find policy PDFs and process each one"]
+    LOAD["ingestion/pdf_loader.py<br/>load_pdf: read pages and metadata"]
+    SPLIT["ingestion/chunking.py<br/>split_chunks: divide page text"]
+    EMBED["ingestion/embeddings.py<br/>create_embeddings + embed_documents"]
+    POINTS["repositories/vector_repository.py<br/>UUID5 IDs + vectors + text/metadata payloads"]
     DB[("Qdrant<br/>company_policies collection")]
 
     PDF --> START --> LOAD --> SPLIT --> EMBED --> POINTS --> DB
 
-    USER["User enters a question<br/>prompts.py"]
-    BASIC["input_guardrails.py<br/>Validate string, blank input and length"]
-    RETRIEVE["retrieval.py<br/>retrieve_chunks starts with guard_question"]
-    SCOPE["scope_guardrails.py<br/>Classifier model checks scope and injection intent"]
+    USER["User enters a question<br/>cli.py"]
+    BASIC["guardrails/input.py<br/>Validate string, blank input and length"]
+    RETRIEVE["services/retrieval_service.py<br/>retrieve_chunks starts with guard_question"]
+    SCOPE["guardrails/scope.py<br/>Classifier model checks scope and injection intent"]
     DECISION{"Explicit allow?"}
     STOP["Stop / reject / ask for clarification<br/>No Qdrant query"]
-    QUERY["embeddings.py, called by retrieval.py<br/>embed_query: make question vector"]
-    SEARCH["retrieval.py<br/>query_points: find up to 3 closest chunks"]
-    CONTEXT["prompts.py<br/>build_context: text + source + displayed page"]
-    PROMPT["prompts.py<br/>Fill answer_prompt and print messages<br/>CURRENT END of question command"]
+    QUERY["ingestion/embeddings.py, called by services/retrieval_service.py<br/>embed_query: make question vector"]
+    SEARCH["repositories/vector_repository.py<br/>query_points: find up to 3 closest chunks"]
+    CONTEXT["llm/prompts.py<br/>build_context: text + source + displayed page"]
+    PROMPT["llm/prompts.py<br/>Fill answer_prompt and print messages<br/>CURRENT END of question command"]
 
     USER --> BASIC --> RETRIEVE --> SCOPE --> DECISION
     DECISION -->|"No, invalid output or API failure"| STOP
@@ -49,8 +49,8 @@ flowchart TD
     DB --> SEARCH
     SEARCH --> CONTEXT --> PROMPT
 
-    ANSWER["Separate answer_generation.py command<br/>Reuses context/prompt and calls the answer model"]
-    CHECK["answer_generation.py<br/>Schema + validate_citations"]
+    ANSWER["company-rag ask<br/>Reuses context/prompt and calls the answer model"]
+    CHECK["guardrails/output.py<br/>Schema + validate_citations"]
     DISPLAY["Display checked JSON<br/>Full evidence/access/sensitive-data checks remain pending"]
     PROMPT -.->|"Prompt preparation reused by answer command"| ANSWER
     ANSWER --> CHECK --> DISPLAY
@@ -58,7 +58,7 @@ flowchart TD
 
 Solid arrows show processing paths. The dashed connection shows shared prompt
 preparation: running the preview does not automatically call the answer model.
-Run `uv run python -m company_rag.answer_generation` for the interactive answer
+Run `uv run company-rag ask` for the interactive answer
 path. The source code uses a local CLI, not a web upload screen or API server.
 
 ## 2. PDF preparation and indexing: files below this flow
@@ -66,7 +66,7 @@ path. The source code uses a local CLI, not a web upload screen or API server.
 Start with this command from the project root:
 
 ```sh
-uv run python -m company_rag.indexing
+uv run company-rag index
 ```
 
 ### Step 1 — Place the PDF locally
@@ -79,17 +79,17 @@ upload validation endpoint or OCR pipeline.
 
 ### Step 2 — Start the indexing script
 
-**File:** [indexing.py](../src/company_rag/indexing.py).
+**File:** [cli.py](../src/company_rag/cli.py).
 
-Its `main()` loads the embedding model once and connects to the already-running Qdrant server at
-`http://localhost:6333`. It creates `company_policies` if missing, configured for
-384-dimensional vectors and cosine similarity. It then starts the document
-processing steps below. Creating a collection prepares the container for points;
-the PDF is not stored merely because the collection exists.
+The CLI calls [the ingestion service](../src/company_rag/services/ingestion_service.py).
+The repository resolves each policy ID under data/policies/. Use
+`uv run company-rag index --document policies/leave_policy.pdf` to process
+one file. The service loads the embedding model once, then the vector repository
+creates the collection if needed and upserts the resulting points.
 
 ### Step 3 — Load pages
 
-**File:** [document_loader.py](../src/company_rag/document_loader.py).
+**File:** [ingestion/pdf_loader.py](../src/company_rag/ingestion/pdf_loader.py).
 **Function:** `load_pdf(pdf_path)`.
 
 Inside this file:
@@ -107,7 +107,7 @@ Example result: three page Documents, rather than one giant string.
 
 ### Step 4 — Split pages into chunks
 
-**File:** [chunking.py](../src/company_rag/chunking.py).
+**File:** [ingestion/chunking.py](../src/company_rag/ingestion/chunking.py).
 **Function:** `split_chunks(documents)`.
 
 Inside this file, `RecursiveCharacterTextSplitter` splits the page Documents
@@ -119,7 +119,7 @@ Our security PDF produced seven chunks from three nonempty pages.
 
 ### Step 5 — Embed chunk text
 
-**File:** [embeddings.py](../src/company_rag/embeddings.py).
+**File:** [ingestion/embeddings.py](../src/company_rag/ingestion/embeddings.py).
 **Function:** `create_embeddings()`.
 **Method called by indexing:** `embed_documents(texts)`.
 
@@ -137,7 +137,7 @@ metadata.
 
 ### Step 6 — Build points and save them
 
-**File:** [indexing.py](../src/company_rag/indexing.py).
+**File:** [vector repository](../src/company_rag/repositories/vector_repository.py).
 **Operations:** `uuid5()`, `models.PointStruct`, `client.upsert()`.
 
 After embedding, this file pairs each chunk with its vector and creates:
@@ -165,18 +165,18 @@ collection's vector configuration before reuse.
 Start with:
 
 ```sh
-uv run python -m company_rag.prompts
+uv run company-rag prompt
 ```
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant P as prompts.py
-    participant V as input_guardrails.py
-    participant R as retrieval.py
-    participant G as scope_guardrails.py
+    participant P as cli.py
+    participant V as guardrails/input.py
+    participant R as services/retrieval_service.py
+    participant G as guardrails/scope.py
     participant M as Classifier API
-    participant E as embeddings.py
+    participant E as ingestion/embeddings.py
     participant Q as Qdrant
     User->>P: Enter question
     P->>V: validate_question(question)
@@ -188,10 +188,9 @@ sequenceDiagram
     M-->>G: ScopeDecision
     alt Decision is allow
         G-->>R: Cleaned question
-        R->>Q: Construct client / compatibility check
         R->>E: create_embeddings + embed_query(question)
         E-->>R: Question vector
-        R->>Q: query_points(limit=3, with_payload=True)
+        R->>Q: Open via vector repository and query_points(limit=3, with_payload=True)
         Q-->>R: Scored matches with stored payloads
         R->>Q: close client in finally
         R-->>P: result.points
@@ -211,8 +210,8 @@ schema failures also stop before retrieval.
 
 ### Step 1 — Read and validate the question
 
-**Entry file:** [prompts.py](../src/company_rag/prompts.py).
-**Validation file:** [input_guardrails.py](../src/company_rag/input_guardrails.py).
+**Entry file:** [cli.py](../src/company_rag/cli.py).
+**Validation file:** [guardrails/input.py](../src/company_rag/guardrails/input.py).
 **Names:** `QuestionInput`, `validate_question(question)`.
 
 The main block reads terminal input and passes it to Pydantic validation. It must
@@ -224,8 +223,8 @@ Example: `"  What is the password policy?  "` becomes
 
 ### Step 2 — Classify scope and injection intent
 
-**Caller:** `retrieval.py`, at the start of `retrieve_chunks()`.
-**Screening file:** [scope_guardrails.py](../src/company_rag/scope_guardrails.py).
+**Caller:** `services/retrieval_service.py`, at the start of `retrieve_chunks()`.
+**Screening file:** [guardrails/scope.py](../src/company_rag/guardrails/scope.py).
 **Names:** `guard_question()`, `classify_question()`, `ScopeDecision`.
 
 `guard_question()` performs local validation and calls the classifier.
@@ -245,18 +244,18 @@ Pydantic validates the returned decision. The code only continues on `allow`:
 | API error or malformed result | No reliable decision available | Stop rather than silently allowing access |
 
 These are intended classifier behaviors; an LLM can make mistakes. It does not
-grant permissions. Backend authorization remains separate and is not implemented.
+grant permissions. Leave reads use separate backend authorization. Upload access controls are pending.
 
 ### Step 3 — Embed the question and search stored vectors
 
-**File:** [retrieval.py](../src/company_rag/retrieval.py).
+**File:** [services/retrieval_service.py](../src/company_rag/services/retrieval_service.py).
 **Function:** `retrieve_chunks(question)`.
 
 After `guard_question()` allows the question:
 
-1. Create the Qdrant client.
-2. Call `create_embeddings()` from `embeddings.py`.
-3. Call `embed_query(question)` to create one question vector.
+1. Call `create_embeddings()` from `ingestion/embeddings.py`.
+2. Call `embed_query(question)` to create one question vector.
+3. The vector repository opens the Qdrant client.
 4. Call `query_points()` on `company_policies` with `limit=3`.
 5. Return the list `result.points` and close the client in `finally`.
 
@@ -271,7 +270,7 @@ material.
 
 ### Step 4 — Build context from the results
 
-**File:** [prompts.py](../src/company_rag/prompts.py).
+**File:** [llm/prompts.py](../src/company_rag/llm/prompts.py).
 **Function:** `build_context(chunks)`.
 
 This function returns a string combining each result's text, source and displayed
@@ -295,7 +294,7 @@ retrieve data or print anything.
 
 ### Step 5 — Fill and preview the answer prompt
 
-**File:** [prompts.py](../src/company_rag/prompts.py).
+**File:** [llm/prompts.py](../src/company_rag/llm/prompts.py).
 **Object:** `answer_prompt`, built using `ChatPromptTemplate.from_messages()`.
 
 The SYSTEM message defines answering rules. The HUMAN message contains the
@@ -307,19 +306,19 @@ but no model has generated a policy answer yet.
 
 ## 4. Answer generation and output checks: implemented orchestration
 
-Command: `uv run python -m company_rag.answer_generation`. This now makes live
+Command: `uv run company-rag ask`. This now makes live
 classifier and answer-model requests where needed, and can incur provider charges.
 
 ```mermaid
 flowchart TD
-    A["generate_answer in answer_generation.py<br/>Validate the question locally"]
-    B["retrieval.py: retrieve_chunks<br/>Existing input guardrails run here"]
+    A["generate_answer in services/policy_service.py<br/>Validate the question locally"]
+    B["services/retrieval_service.py: retrieve_chunks<br/>Existing input guardrails run here"]
     C{"Any chunks?"}
     D["Fixed insufficient-context Answer"]
-    E["prompts.py<br/>build_context + answer_prompt"]
-    F["cli.py: build_model<br/>config.py: Settings"]
+    E["llm/prompts.py<br/>build_context + answer_prompt"]
+    F["llm/provider.py: build_model<br/>core/config.py: Settings"]
     G["model.with_structured_output<br/>One answer-model request"]
-    H["answer_generation.py<br/>Schema validation + validate_citations"]
+    H["guardrails/output.py<br/>Schema validation + validate_citations"]
     I["PLANNED: remaining evidence, access<br/>and sensitive-data output checks"]
     J["main: display checked JSON answer"]
     K{"Any citations?"}
@@ -339,9 +338,11 @@ live password-policy example reported by the user. Only the dashed evidence/acce
 remain future work. The existing model constructor has zero integration retries;
 no judge, retry loop or streaming was added.
 
-### What already exists in `answer_generation.py`
+### Answer generation responsibilities
 
-**File:** [answer_generation.py](../src/company_rag/answer_generation.py).
+[Policy service](../src/company_rag/services/policy_service.py) coordinates
+[answer models](../src/company_rag/models/answers.py) and
+[output checks](../src/company_rag/guardrails/output.py). The CLI handles input and display.
 
 | Name | What is inside it |
 | --- | --- |
@@ -362,15 +363,14 @@ not perform authorization or sensitive-data detection. Empty citations are
 allowed by the schema; the helper does not decide whether an insufficient-context
 answer is appropriate. The orchestration replaces any uncited model response with
 a fixed insufficient-context Answer, rather than displaying arbitrary uncited
-claims. Its main block now runs the interactive answer path instead of the old
-synthetic demonstration.
+claims. Use `uv run company-rag ask` for the interactive answer path.
 
 ## 5. Supporting files used across these flows
 
 | File | Contents and role |
 | --- | --- |
-| [config.py](../src/company_rag/config.py) | `Settings` for main chat; `EmbeddingSettings` for embeddings; `InputGuardrailSettings` for question length; `GuardrailSettings` for classifier selection. Reads env settings. |
-| [cli.py](../src/company_rag/cli.py) | `build_model(settings)` constructs the chosen chat provider connection. Its `main()` implements the optional model smoke command. The classifier reuses this constructor. |
+| [core/config.py](../src/company_rag/core/config.py) | `Settings` for main chat; `EmbeddingSettings` for embeddings; `InputGuardrailSettings` for question length; `GuardrailSettings` for classifier selection. Reads env settings. |
+| [cli.py](../src/company_rag/cli.py) | Dispatches commands, including the optional model smoke check. [llm/provider.py](../src/company_rag/llm/provider.py) builds the model. |
 | [__init__.py](../src/company_rag/__init__.py) | Package identity/version; no PDF processing or API call. |
 | [.env.example](../.env.example) | Shareable settings template. Actual credentials belong only in ignored `.env`. |
 | [pyproject.toml](../pyproject.toml) | Dependencies, Python requirement, CLI entry point, test and formatting settings. |
@@ -400,13 +400,13 @@ support and account/region availability must be checked, not guessed.
 
 ```text
 PDF page: “Passwords must contain at least 14 characters.”
-    ↓ document_loader.py
+    ↓ ingestion/pdf_loader.py
 Document(text, source, page index 0)
-    ↓ chunking.py
+    ↓ ingestion/chunking.py
 Smaller Document with the same page metadata
-    ↓ embeddings.py: embed_documents
+    ↓ ingestion/embeddings.py: embed_documents
 Vector with 384 numbers
-    ↓ indexing.py: upsert
+    ↓ repositories/vector_repository.py: upsert
 Stored point in company_policies, including its text and metadata
 ```
 
@@ -414,17 +414,17 @@ Stored point in company_policies, including its text and metadata
 
 ```text
 “What is the minimum password length?”
-    ↓ input_guardrails.py
+    ↓ guardrails/input.py
 Valid nonblank string within the length limit
-    ↓ scope_guardrails.py
+    ↓ guardrails/scope.py
 Expected decision: allow
-    ↓ embeddings.py: embed_query, called by retrieval.py
+    ↓ ingestion/embeddings.py: embed_query, called by services/retrieval_service.py
 Question vector
-    ↓ retrieval.py: query_points
+    ↓ repositories/vector_repository.py: query_points
 Closest stored chunks, including the password rule
-    ↓ prompts.py: build_context
+    ↓ llm/prompts.py: build_context
 Reference text labeled security_policy.pdf, displayed page 1
-    ↓ prompts.py: answer_prompt.invoke
+    ↓ llm/prompts.py: answer_prompt.invoke
 SYSTEM rules + HUMAN question/context, printed once
     ↓ for an answer, use the separate answer_generation command
 Chat model generates Answer; validate schema and citations before displaying
@@ -434,7 +434,9 @@ No document reload happens in the second flow. The stored PDF text supplies the
 evidence; the question vector finds it. The classifier and answer generator have
 different jobs even if they use the same provider.
 
-## 7. Current checkpoint and next session
+## 7. Historical checkpoints
+
+These observations predate the CLI cleanup. See [progress](progress.md) for current status.
 
 - Working: five-policy indexing (33 points), stable IDs for unchanged input, stored-vector
   inspection, top-three retrieval, local input validation, model-based screening,
@@ -447,13 +449,13 @@ different jobs even if they use the same provider.
 - Latest verification: 243 offline tests passed; sync and lint passed. Full
   formatting flags the paused weather exercise, which was left unchanged;
   source/test formatting passes. Live observations are from the user's terminal.
-- Authorization foundation: `authorization.py` now defines `UserContext` and
+- Authorization foundation: `models/user.py` defines `UserContext` and `core/authorization.py` defines
   `authorize_leave_read()` with 22 offline tests. See
   [authorization.md](authorization.md). Demo session lookup and the protected CSV
   balance reader are connected to an own-balance tool. The user verified E002's
   live selection and execution; the result was 24 annual days and 1 sick day.
-- `tool_preview.py` selects and validates without execution.
-  `tool_execution.py` executes the checked own-balance request once and validates
+- `llm/tool_preview.py` selects and validates without execution.
+  `llm/tool_execution.py` executes the checked own-balance request once and validates
   its result. Model invocations use safe terminal logs with automatic colors.
 - Paused on 2026-12-15 at the user's request. Next: preserve the original model
   message/call ID/history for a ToolMessage round trip and a checked conversational
@@ -465,7 +467,7 @@ then inspecting the current code before starting the next small step.
 ### Resumed ToolMessage round trip (2026-12-16)
 
 The newer [tool.md](tool.md) guide supersedes the earlier pause checkpoint above.
-`tool_answer.py` now keeps the original model response and history, executes the
+`llm/tool_answer.py` now keeps the original model response and history, executes the
 authorized own-balance tool once, attaches a matching ToolMessage and makes a
 second model request. Python validates the final schema, employee ID, balances,
 source and exact sentence before display. The preview and raw-data commands

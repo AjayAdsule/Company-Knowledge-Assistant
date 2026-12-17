@@ -48,7 +48,7 @@ Continue with A3a when requested.
 | Tool preview / direct execution | Verified live | E002 selected the tool; execution returned 24 annual and 1 sick day in the observed fixture |
 | Conversational ToolMessage round trip | Implemented offline | Two model requests, matching ID/history, output fact/sentence checks; live output pending |
 | Model-call logging | Implemented; logs verified live | Start/return/error, duration, safe metadata; terminal colors checked offline |
-| Layered backend migration | A1 complete | Shared models, ingestion, repositories and services with CLI compatibility |
+| Layered backend migration | A1 complete | Shared models, ingestion, repositories and services with a unified CLI |
 | Single-policy ingestion | A2 verified locally | One PDF produced 8 points twice, all five produced 33 in isolated Qdrant |
 | Wiki and tracking | Documentation update | Topic wiki, short handoff and this tracker; Notion reconciliation is reported separately |
 
@@ -61,14 +61,15 @@ claim later phases are complete because helper functions exist.
 
 - [x] **A1a: Explain upload layers and move existing Pydantic contracts.** Canonical
   classes live in models/user.py, query.py, answers.py, guardrails.py, leave.py
-  and tools.py. Old import paths re-export the same classes; configuration stays
-  in config.py. See [models wiki](wiki/models.md).
+  and tools.py. Use direct model imports. Configuration is in core/config.py. See [models wiki](wiki/models.md).
 - [x] **A1b** Move the loader, chunker and embedding factory into ingestion/.
 - [x] **A1c** Extract policy file, Qdrant and employee CSV repositories.
 - [x] **A1d** Share ingestion, retrieval, policy and leave services across callers.
 - [x] **A1** Verify CLI compatibility, guard ordering and model-call counts.
 - [x] **A2** Process one local policy by its data-relative document ID. Verify
   separate sources, page metadata, invalid files and unchanged repeat indexing.
+- [x] **Pre-API cleanup** Remove legacy wrappers and consolidate CLI commands,
+  guardrails, model integrations and exercises. See the [command guide](../README.md).
 - [ ] **A3: Add FastAPI application/controllers.** Health, bounded PDF upload and
   typed responses; configure app lifecycle. Check official APIs/package resolution
   before adding fastapi, uvicorn and multipart support.
@@ -132,7 +133,7 @@ outside these steps. Unit tests mock external APIs; live checks are separate.
 
 ## Open acceptance and deferred work
 
-- [ ] User live check of `uv run python -m company_rag.tool_answer --demo-user E002`.
+- [ ] User live check of `uv run company-rag leave --demo-user E002`.
 - [ ] Broader policy baseline with run/model metadata and the applicable evaluation set.
 - [ ] Three-relevant-chunk acceptance, collection/model compatibility and stale-chunk policy.
 - [ ] Integrate scope/injection screening with the combined record/policy flow.
@@ -147,7 +148,7 @@ outside these steps. Unit tests mock external APIs; live checks are separate.
 
 Most recent application verification: **270 offline tests passed**; uv sync and
 Ruff lint passed. Full formatting fails only on the paused weather exercise at
-scripts/tool_calling_exercise.py; application source/test formatting passes.
+scripts/learning/tool_calling_exercise.py; application source/test formatting passes.
 No live LLM calls were made by the assistant during documentation work. The
 weather exercise remains unchanged. New doc links and navigation are checked
 separately. The 2026-12-16 documentation update reran the suite: 270 passed in 1.32s,
@@ -192,3 +193,12 @@ Real policy PDFs and the cached embedding model were checked against isolated
 in-memory Qdrant. Leave produced 8 points twice. The full set produced 33.
 The Docker collection was not modified. Upload IDs, ownership and the worker
 remain future work. The Notion mirror was unavailable for this checkpoint.
+
+
+## Pre-API cleanup verification
+
+The ten CLI commands share `company_rag/cli.py`. Canonical packages now hold
+the implementation. Nine obsolete compatibility tests were replaced by 16 CLI
+checks. The offline suite passed 297 tests. The weather exercise moved to
+`scripts/learning/` with updated imports and its original formatting.
+The next task is A3a. No live provider, HTTP or queue acceptance is claimed.

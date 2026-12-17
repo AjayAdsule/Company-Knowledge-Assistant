@@ -630,7 +630,7 @@ stage credentials or local employee/policy documents. No push is requested.
 Latest commit attempt at this pause: `git add` for the authorization module/tests
 failed while creating `.git/index.lock` with `Operation not permitted`. No new
 commits or staged changes were created by the assistant. The files remain saved.
-The explicit commit plan is [scripts/commit-checkpoint.sh](../../scripts/commit-checkpoint.sh).
+The explicit commit plan is `scripts/commit-checkpoint.sh` (historical, available at Git revision 8d81cc7).
 Run from the repository root in a normal terminal:
 
 ```bash

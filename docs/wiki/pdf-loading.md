@@ -25,7 +25,7 @@ Input: policies/security_policy.pdf. Output: page_content plus absolute source p
 ## Try it
 
 ```text
-uv run python -m company_rag.document_loader
+uv run python scripts/learning/inspect_pdf.py pages
 ```
 
 Commands with model invocations are live and may incur provider charges. No
@@ -33,8 +33,8 @@ credentials or private data belong in examples or commits.
 
 ## Failure modes and boundaries
 
-The demonstration loads without printing. No OCR is implemented. Empty/scanned pages yield no searchable text; unreadable PDFs raise errors.
+The preview prints the number of pages containing text. No OCR is implemented. Empty/scanned pages yield no searchable text; unreadable PDFs raise errors.
 
 ## Progress
 
-The original CLI imports the shared loader. The API upload adapter is not implemented.
+The learning script imports the shared loader. The API upload adapter is not implemented.

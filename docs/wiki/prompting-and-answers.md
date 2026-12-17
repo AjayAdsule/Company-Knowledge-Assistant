@@ -10,10 +10,9 @@ A citation must refer to evidence actually retrieved; missing evidence should no
 
 ## Source and responsibility
 
-Pydantic contract definitions now live in [models/](models.md). Original modules
-retain compatibility imports.
+Pydantic contract definitions now live in [models/](models.md).
 
-`src/company_rag/prompts.py: build_context/answer_prompt; services/policy_service.py: generate_answer/validate_citations`
+`src/company_rag/llm/prompts.py: build_context/answer_prompt; services/policy_service.py: generate_answer; guardrails/output.py: validate_citations`
 
 ## Flow
 
@@ -28,7 +27,7 @@ Stored page 0 displays as page 1. Citations are exact relative source/page pairs
 ## Try it
 
 ```text
-uv run python -m company_rag.answer_generation
+uv run company-rag ask
 ```
 
 Commands with model invocations are live and may incur provider charges. No

@@ -10,10 +10,9 @@ Policy PDFs describe entitlements but cannot provide an employee current remaini
 
 ## Source and responsibility
 
-Pydantic contract definitions now live in [models/](models.md). Original modules
-retain compatibility imports.
+Pydantic contract definitions now live in [models/](models.md).
 
-`src/company_rag/tools.py; tool_preview.py; tool_execution.py; tool_answer.py`
+`src/company_rag/llm/tools.py; llm/tool_preview.py; llm/tool_execution.py; llm/tool_answer.py`
 
 ## Flow
 
@@ -28,7 +27,7 @@ create_leave_balance_tool(user) is a factory function. Its closure remembers bac
 ## Try it
 
 ```text
-uv run python -m company_rag.tool_answer --demo-user E002
+uv run company-rag leave --demo-user E002
 ```
 
 Commands with model invocations are live and may incur provider charges. No

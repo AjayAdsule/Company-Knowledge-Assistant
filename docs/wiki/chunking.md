@@ -25,7 +25,7 @@ Current size: 250 characters; overlap target: 40 characters. Overlap preserves n
 ## Try it
 
 ```text
-uv run python -m company_rag.chunking
+uv run python scripts/learning/inspect_pdf.py chunks
 ```
 
 Commands with model invocations are live and may incur provider charges. No

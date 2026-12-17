@@ -10,7 +10,7 @@ Uploading should return a job reference while CPU-heavy PDF embedding runs outsi
 
 ## Source and responsibility
 
-`src/company_rag/Target: controllers/, models/, services/, repositories/, ingestion/, integrations/, workers/, core/`
+`Planned under src/company_rag/ — controllers/ and workers/`
 
 ## Flow
 
