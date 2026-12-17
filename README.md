@@ -93,16 +93,15 @@ that separate classifier. Combined routing must address this boundary explicitly
 | Configuration and schemas | pydantic-settings and Pydantic |
 | Verification | pytest and Ruff |
 
-Exact resolved dependencies are recorded in [uv.lock](uv.lock). PostgreSQL,
-SQLAlchemy, LangGraph, FastAPI and other future components are not part of the
-current application. No additional packages are needed for the tool round trip.
+Exact resolved dependencies are recorded in [uv.lock](uv.lock). FastAPI and
+PostgreSQL account authentication are implemented. LangGraph remains deferred.
 
 ## Local setup
 
 ### 1. Install the project environment
 
-Prerequisites: Python 3.12 and uv. Policy indexing/retrieval also requires the
-existing local Docker-hosted Qdrant service.
+Prerequisites: Python 3.12, uv, and Docker with Compose. Both PostgreSQL and
+Qdrant are provisioned by this repository’s compose.yaml.
 
 From a checkout's repository root:
 
@@ -173,15 +172,26 @@ IDs must be unique strings; supported roles are `employee` and `hr`; remaining
 days must be nonnegative integers. Full local fixtures can contain other columns,
 but balance responses return only the requested ID, remaining days and source.
 
-### 4. Prepare local Qdrant for policy RAG
+### 4. Start local databases
 
-The current code connects to **http://localhost:6333** and uses
-`company_policies`. Start your existing local Qdrant Docker service and inspect
-it at [the local dashboard](http://localhost:6333/dashboard).
+Set `POSTGRES_PASSWORD`, `DATABASE_URL` and `JWT_SECRET` in your local `.env`
+following the [authentication guide](docs/components/authentication.md).
+Then start both databases and apply the account migration:
 
-This repository does not yet include Docker Compose provisioning. Preserve any
-existing container, volumes and other projects' collections. Leave CSV commands
-and model smoke checks do not require Qdrant.
+```bash
+docker compose up -d
+uv run alembic upgrade head
+```
+
+Qdrant is at **http://localhost:6333**, with its [dashboard](http://localhost:6333/dashboard).
+PostgreSQL binds to **localhost:5433**. Both use persistent named volumes.
+Fresh clones create their own volumes; no other project or existing container is required.
+The policy collection `company_policies` is populated by indexing your local PDFs.
+Private PDFs are not included in Git, so a fresh database starts without policy content.
+
+Use `docker compose stop` to stop the services while retaining data.
+If another container already owns port 6333, stop it before starting this Qdrant.
+To reuse existing Qdrant data safely, see [local database setup](docs/components/local-databases.md).
 
 ## Run the assistant
 
@@ -320,7 +330,8 @@ contents must stay out of commits and diagnostic logs.
 src/company_rag/
 ├── cli.py                    # All company-rag subcommands
 ├── core/                     # Settings, logging and authorization
-├── models/                   # Pydantic contracts
+├── models/                   # SQLAlchemy database models
+├── schemas/                  # Pydantic contracts
 ├── guardrails/               # Question validation, scope and citation checks
 ├── ingestion/                # PDF loading, chunking and local embeddings
 ├── repositories/             # Policy files, employee CSV and Qdrant
@@ -405,3 +416,9 @@ uv run ruff format src tests
 Contributor and assistant scope rules are in [AGENTS.md](AGENTS.md). This README
 explains the application as it exists today; the guides retain the incremental
 learning history and unfinished acceptance work.
+
+For local PostgreSQL registration/login, JWT authentication and protected uploads, see [authentication setup](docs/components/authentication.md).
+
+Redis for document ingestion is included in Compose. Verify its BullMQ connection
+with `uv run company-rag queue-check`; see [queue guide](docs/components/ingestion-queue.md).
+Upload enqueueing and the worker are the next checkpoints.

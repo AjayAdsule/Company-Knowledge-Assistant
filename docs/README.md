@@ -38,6 +38,9 @@ validation, examples, limits and current status.
 | Input and scope guardrails | [input-guardrails](components/input-guardrails.md) |
 | Retrieval | [retrieval](components/retrieval.md) |
 | Prompts and answers | [prompting-and-answers](components/prompting-and-answers.md) |
+| Ingestion queue connection | [queue guide](components/ingestion-queue.md) |
+| Local database containers | [local databases](components/local-databases.md) |
+| Authentication and ownership | [authentication](components/authentication.md) |
 | Authorization and sessions | [authorization-and-sessions](components/authorization-and-sessions.md) |
 | Tool calling | [tool-calling](components/tool-calling.md) |
 | Logging | [logging](components/logging.md) |

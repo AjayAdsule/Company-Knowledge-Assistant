@@ -25,6 +25,8 @@ src/company_rag/
 │   ├── jobs.py                     # GET /jobs/{id}: authorized status lookup
 │   └── questions.py                # Future policy question endpoint
 ├── models/
+│   └── database.py                 # SQLAlchemy account and ownership tables
+├── schemas/
 │   ├── document.py                 # Document metadata and upload response
 │   ├── job.py                      # Job payload/status response
 │   ├── query.py                    # Question input
@@ -56,8 +58,8 @@ src/company_rag/
     └── authorization.py                # Independent permission enforcement
 ```
 
-API schemas are Pydantic models. They are distinct from future SQLAlchemy ORM
-models; the current project does not have an ORM/database model layer yet.
+API schemas are Pydantic models in schemas/. They are distinct from SQLAlchemy ORM
+models; SQLAlchemy persistence models now live in models/database.py for accounts and document ownership.
 The queue job itself has a separate typed payload, not a whole HTTP request.
 
 ## Responsibilities
@@ -67,7 +69,8 @@ The queue job itself has a separate typed payload, not a whole HTTP request.
 | Controller | UploadFile handling, HTTP validation/status codes, dependencies | Ingestion and persistence to services/repositories |
 | Service | Application workflow and authorization decisions | Storage mechanics and client transport |
 | Repository | Stored paths, CSV/database reads, vector operations | HTTP responses and LLM reasoning |
-| Model | Validated inputs, outputs and domain records | Network calls and storage |
+| Schema | Pydantic inputs, outputs and domain contracts | Network calls and storage |
+| Model | SQLAlchemy table mappings | HTTP and workflows |
 | Integration | BullMQ or model SDK setup and shutdown | Application decisions |
 | Worker | Job dispatch, lifecycle and failures | Ingestion algorithm to the service |
 | Core | Configuration, logging and shared security infrastructure | Route-specific behavior |
@@ -124,3 +127,5 @@ before those uploads can safely join the searchable corpus. See the
 
 References: [FastAPI multiple-file applications](https://fastapi.tiangolo.com/tutorial/bigger-applications/)
 and [BullMQ Python introduction](https://docs.bullmq.io/python/introduction).
+
+Account authentication and PostgreSQL ownership are implemented; see [authentication](components/authentication.md). HTTP users remain independent of demo employee contexts.

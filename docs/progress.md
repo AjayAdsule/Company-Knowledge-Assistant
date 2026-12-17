@@ -9,12 +9,12 @@
 Policy RAG and protected fictional leave-record tools are implemented. The
 ToolMessage conversational flow passes offline tests; live verification is still
 pending. The user now prioritizes a layered FastAPI upload backend with BullMQ.
-A1 and A2 are complete for local policies. A3a and A3b are complete. The A4
-storage slice is implemented locally. Ownership and authenticated HTTP identity
-remain open.
-The user wants guided implementation in small steps: upload route, ingestion
-queue and worker first, then query rewriting, step-back, decomposition, HyDE
-and rank fusion. None of these new runtime features is complete.
+A1–A2, A3a–A3b, and A4 storage/authentication slices are implemented.
+The user explicitly authorized PostgreSQL accounts, registration/login and JWT
+verification, superseding the earlier SQL deferral for this account scope only.
+Docker PostgreSQL and the auth/document-owner flow are verified locally.
+A5a Redis/Compose and BullMQ connection verification are complete. Next is A5b: upload enqueue handoff. BullMQ, workers and upload
+end-to-end indexing acceptance remain open. Google sign-in is a future requirement.
 
 Documentation is organized into application flows, component guides and
 reference evidence. This file remains the only active roadmap.
@@ -32,7 +32,7 @@ The immediate destination is **PDF upload → durable storage → BullMQ/Redis �
 separate worker → load/chunk/embed → Qdrant → job status**.
 
 See [single-document ingestion](components/indexing.md) for the completed prerequisite.
-Continue with A3b when requested.
+Continue with A5b when requested.
 
 ## Completed and evidenced work
 
@@ -65,7 +65,7 @@ claim later phases are complete because helper functions exist.
 ## Next tasks — current priority order
 
 - [x] **A1a: Explain upload layers and move existing Pydantic contracts.** Canonical
-  classes live in models/user.py, query.py, answers.py, guardrails.py, leave.py
+  classes live in schemas/user.py, query.py, answers.py, guardrails.py, leave.py
   and tools.py. Use direct model imports. Configuration is in core/config.py. See [models wiki](components/models.md).
 - [x] **A1b** Move the loader, chunker and embedding factory into ingestion/.
 - [x] **A1c** Extract policy file, Qdrant and employee CSV repositories.
@@ -77,17 +77,18 @@ claim later phases are complete because helper functions exist.
   guardrails, model integrations and exercises. See the [command guide](../README.md).
 - [x] **A3a** App factory and GET /health verified with FastAPI TestClient.
 - [x] **A3b** `/upload-document` validates multipart type, size and readable PDF text with typed response. Full suite passed 301 tests.
-- [x] **A4 storage slice** Saves valid uploads under server-generated UUIDs in `data/uploads/` and returns the document ID. Ownership and authentication remain open.
+- [x] **A4 storage slice** Saves valid uploads under server-generated UUIDs in `data/uploads/` and returns the document ID. Authentication and ownership are now implemented in A4.
 - [ ] **A3: Add FastAPI application/controllers.** Health, bounded PDF upload and
   typed responses; configure app lifecycle. Check official APIs/package resolution
   before adding fastapi, uvicorn and multipart support.
   Learn separately: **A3a** app factory + GET /health; **A3b** upload contracts
   and bounded multipart validation, completed with A4 storage/access checks.
   Do not claim a document is queued/indexed before those stages are connected.
-- [ ] **A4: Add document repository and access boundary.** Server-generated paths,
-  persistent file storage, upload/job ownership and explicit local-auth boundary.
+- [x] **A4: Add document repository and access boundary.** Server-generated paths,
+  persistent file storage, upload ownership and authenticated local login. Job ownership is deferred to A6.
   No demo role/ID selection as public authentication. Acceptance: traversal,
   invalid/oversized/empty PDFs and unauthorized access are rejected.
+- [x] **A5a: Redis/Compose and BullMQ connection lifecycle.** Live diagnostic job read back in waiting state and removed; no worker yet.
 - [ ] **A5: Add Python BullMQ + local Redis worker.** Use Compose and shared file
   storage; preserve existing Qdrant data. Queue document IDs, not bytes or caller
   paths. Return HTTP 202 only after enqueue succeeds; handle enqueue failure.
@@ -101,7 +102,7 @@ claim later phases are complete because helper functions exist.
   chunk → embed → Qdrant → completed status → relevant retrieval, plus regression
   tests. Mock external calls in unit tests; record actual integration evidence.
 
-FastAPI and Uvicorn are installed. BullMQ is planned for A5. Do not add an unrelated query queue, UI, autonomous agents or cloud
+FastAPI, Uvicorn, SQLAlchemy, psycopg, Alembic, pwdlib/Argon2 and PyJWT are installed. BullMQ is planned for A5. Do not add an unrelated query queue, UI, autonomous agents or cloud
 deployment as part of upload ingestion.
 
 ## After A7 — advanced retrieval, one strategy at a time
@@ -144,7 +145,8 @@ outside these steps. Unit tests mock external APIs; live checks are separate.
 - [ ] Broader policy baseline with run/model metadata and the applicable evaluation set.
 - [ ] Three-relevant-chunk acceptance, collection/model compatibility and stale-chunk policy.
 - [ ] Integrate scope/injection screening with the combined record/policy flow.
-- [ ] Real token/session authentication and full independent document authorization.
+- [x] Local HTTP account authentication and owner-scoped upload metadata.
+- [ ] Extend ownership to future job routes and any uploaded-document retrieval; Google sign-in.
 - [ ] General sensitive-data checks and semantic faithfulness evaluation.
 - [ ] PostgreSQL/SQLAlchemy and read-only employee/form tools beyond the CSV demo.
 - [ ] Advanced retrieval acceptance: B1–B7 above; separate reranking remains deferred.
@@ -209,3 +211,73 @@ the implementation. Nine obsolete compatibility tests were replaced by 16 CLI
 checks. The offline suite passed 297 tests. The weather exercise moved to
 `scripts/learning/` with updated imports and its original formatting.
 At the cleanup checkpoint the next task was A3a. No live provider, HTTP or queue acceptance is claimed.
+
+
+## A4 PostgreSQL authentication verification — 2026-12-17
+
+User authorized Docker PostgreSQL, registration/login and JWT now; employee SQL
+migration remains deferred. Added explicit Alembic migration 0001, account and
+upload-owner tables, normalized unique emails, Argon2 hashes, bounded HS256 access
+JWTs with issuer/audience/expiry/purpose validation and active-user lookup.
+POST /auth/register, POST /auth/login, GET /auth/me; authenticated uploads return
+201 (stored), and GET /documents/{id} checks ownership. Ownership-write failures
+roll back and remove the new file. Request errors omit secret inputs; SQL failures
+return safe 503. See [authentication guide](components/authentication.md).
+
+309 offline tests passed; uv sync and Ruff lint passed. Full formatting flags only
+the untouched weather exercise. Live Docker PostgreSQL migration and API checks
+passed: registration, duplicate account, correct/incorrect login, JWT /me, a real
+generated text PDF upload, owner metadata access and other/anonymous denial.
+Temporary verification accounts and PDF were cleaned up; PostgreSQL remains running.
+Existing Qdrant data was preserved. Generated local secrets remain in ignored .env.
+No live LLM calls, commits or pushes. Google login, refresh/revocation, email
+verification, password recovery, throttling and production acceptance remain open.
+Filesystem/database crash reconciliation and retention remain A6 work.
+
+
+## Self-contained database provisioning — 2026-12-17
+
+Replaced docker-compose.auth.yml with compose.yaml defining PostgreSQL and Qdrant.
+Fresh clones create project-owned persistent volumes. An ignored local
+compose.override.yaml reuses this machine's existing external Qdrant volume; the
+old container remains stopped and preserved. Both project containers run locally.
+Qdrant read-only verification found all three existing collections and 33 points
+in company_policies. Default Compose configuration without the override and local
+merged configuration both validate. See [database setup](components/local-databases.md).
+uv sync, 309 offline tests, Ruff lint and diff whitespace checks passed; full
+formatting flags only the unchanged weather exercise. No live LLM calls or commits.
+A5a Redis remains next; this provisioning change does not implement queues.
+
+
+## Schema/model separation — 2026-12-17
+
+User selected schemas/ for Pydantic contracts. Moved all eight contract modules
+there and updated application/test imports and active docs. models/database.py
+retains SQLAlchemy Base, Account and UploadedDocument; migrations are unchanged.
+Configuration remains in core/config.py. No schema/database behavior changes.
+
+Verification: uv sync and lint passed; 309 offline tests passed. Full formatting
+still flags only the untouched paused weather exercise. No live APIs, database
+migrations, commits or pushes were needed for this import-only refactor.
+
+
+## A5a verification — 2026-12-17
+
+Added Redis 7 with dedicated persistent volume, localhost binding, health check,
+AOF and noeviction. Installed official BullMQ 3.7.1 (Redis client 8.1.0 transitively).
+Added configurable async producer connection and company-rag queue-check. Live
+Redis check read back a waiting diagnostic job, removed it, and closed cleanly.
+315 offline tests passed; sync and lint passed. Formatting flags only the unchanged
+weather exercise. PostgreSQL/Qdrant volumes preserved. Next is A5b; uploads remain
+storage-only, with no worker or queue acceptance claimed.
+See [queue guide](components/ingestion-queue.md).
+
+
+## Pause / resume — 2026-12-17
+
+User requested a break and separate commits for the completed work. A5a is
+complete; resume at A5b: save authenticated upload, enqueue its internal document
+ID, return document/job IDs with 202 only after successful enqueue, and handle
+enqueue failure. A5b is explained, not implemented. Worker follows in A5c.
+Password minimum is 8 characters; maximum remains 128. Latest checks: 315 offline
+tests, sync and lint pass; known weather formatting failure remains unchanged.
