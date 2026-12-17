@@ -10,9 +10,7 @@ Searching a whole PDF as one vector can mix unrelated subjects and hide the spec
 
 ## Source and responsibility
 
-`src/company_rag/chunking.py: split_chunks(documents)`
-
-Current source paths are authoritative; the layered folders are only scaffolded.
+`src/company_rag/ingestion/chunking.py: split_chunks(documents)`
 
 ## Flow
 
@@ -39,4 +37,4 @@ chunk_size is characters, not tokens. A list of chunks has no page_content attri
 
 ## Progress
 
-Implemented. Migration target ingestion/chunking.py; tuning belongs in measured baseline comparisons.
+Implemented in the ingestion package. Tuning belongs in measured baseline comparisons.

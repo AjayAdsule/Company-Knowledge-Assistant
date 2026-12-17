@@ -10,9 +10,7 @@ A model cannot search binary PDF bytes directly; we first need text and provenan
 
 ## Source and responsibility
 
-`src/company_rag/document_loader.py: load_pdf(pdf_path)`
-
-Current source paths are authoritative; the layered folders are only scaffolded.
+`src/company_rag/ingestion/pdf_loader.py: load_pdf(pdf_path)`
 
 ## Flow
 
@@ -39,4 +37,4 @@ The demonstration loads without printing. No OCR is implemented. Empty/scanned p
 
 ## Progress
 
-Existing CLI implementation; migration target ingestion/pdf_loader.py. The API upload adapter is not implemented.
+The original CLI imports the shared loader. The API upload adapter is not implemented.

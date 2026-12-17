@@ -7,8 +7,8 @@ import pytest
 from langchain_core.documents import Document
 from pydantic import ValidationError
 
-from company_rag import embeddings
 from company_rag.config import EmbeddingSettings
+from company_rag.ingestion import embeddings
 
 
 @pytest.fixture(autouse=True)

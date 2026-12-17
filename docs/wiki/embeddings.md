@@ -10,9 +10,7 @@ Similar questions and policy passages need comparable representations even when 
 
 ## Source and responsibility
 
-`src/company_rag/embeddings.py: create_embeddings()`
-
-Current source paths are authoritative; the layered folders are only scaffolded.
+`src/company_rag/ingestion/embeddings.py: create_embeddings()`
 
 ## Flow
 
@@ -39,4 +37,4 @@ The first run may download weights. Use the same embedding model for documents a
 
 ## Progress
 
-Implemented local inference; model ID comes from environment. Migration target ingestion/embeddings.py.
+Implemented local inference; model ID comes from environment.
