@@ -26,24 +26,24 @@ See the [indexing diagram](components/indexing.md) for the full flow.
 | `document_loader.py` | [ingestion/pdf_loader.py](../src/company_rag/ingestion/pdf_loader.py) | `load_pdf()` extracts pages and metadata |
 | `chunking.py` | [ingestion/chunking.py](../src/company_rag/ingestion/chunking.py) | `split_chunks()` sets chunk size and overlap |
 | `embeddings.py` | [ingestion/embeddings.py](../src/company_rag/ingestion/embeddings.py) | `create_embeddings()` builds the local embedding model |
-| `input_guardrails.py` | [guardrails/input.py](../src/company_rag/guardrails/input.py) and [models/query.py](../src/company_rag/models/query.py) | `validate_question()` uses `QuestionInput` |
-| `scope_guardrails.py` | [guardrails/scope.py](../src/company_rag/guardrails/scope.py) and [models/guardrails.py](../src/company_rag/models/guardrails.py) | `guard_question()` checks the classifier's `ScopeDecision` |
+| `input_guardrails.py` | [guardrails/input.py](../src/company_rag/guardrails/input.py) and [schemas/query.py](../src/company_rag/schemas/query.py) | `validate_question()` uses `QuestionInput` |
+| `scope_guardrails.py` | [guardrails/scope.py](../src/company_rag/guardrails/scope.py) and [schemas/guardrails.py](../src/company_rag/schemas/guardrails.py) | `guard_question()` checks the classifier's `ScopeDecision` |
 | `retrieval.py` | [services/retrieval_service.py](../src/company_rag/services/retrieval_service.py) and [repositories/vector_repository.py](../src/company_rag/repositories/vector_repository.py) | `retrieve_chunks()` screens and embeds the question, then calls `search()` |
 | `prompts.py` | [llm/prompts.py](../src/company_rag/llm/prompts.py) | `build_context()` and `answer_prompt` |
-| `answer_generation.py` | [services/policy_service.py](../src/company_rag/services/policy_service.py), [models/answers.py](../src/company_rag/models/answers.py) and [guardrails/output.py](../src/company_rag/guardrails/output.py) | `generate_answer()`, the `Answer` and `Citation` schemas, and `validate_citations()` |
+| `answer_generation.py` | [services/policy_service.py](../src/company_rag/services/policy_service.py), [schemas/answers.py](../src/company_rag/schemas/answers.py) and [guardrails/output.py](../src/company_rag/guardrails/output.py) | `generate_answer()`, the `Answer` and `Citation` schemas, and `validate_citations()` |
 
 ## Employee records and tools
 
 | Old file | Current file | What to look for |
 | --- | --- | --- |
-| `authorization.py` | [core/authorization.py](../src/company_rag/core/authorization.py) and [models/user.py](../src/company_rag/models/user.py) | `authorize_leave_read()` checks a `UserContext` |
+| `authorization.py` | [core/authorization.py](../src/company_rag/core/authorization.py) and [schemas/user.py](../src/company_rag/schemas/user.py) | `authorize_leave_read()` checks a `UserContext` |
 | `session.py` | [services/leave_service.py](../src/company_rag/services/leave_service.py) | `load_demo_user()` selects a fictional identity |
-| `leave_balances.py` | [services/leave_service.py](../src/company_rag/services/leave_service.py) and [models/leave.py](../src/company_rag/models/leave.py) | `get_leave_balance()` checks permission and returns a `LeaveBalance` |
+| `leave_balances.py` | [services/leave_service.py](../src/company_rag/services/leave_service.py) and [schemas/leave.py](../src/company_rag/schemas/leave.py) | `get_leave_balance()` checks permission and returns a `LeaveBalance` |
 | CSV reads from `session.py` and `leave_balances.py` | [repositories/employee_repository.py](../src/company_rag/repositories/employee_repository.py) | `find_records()` reads selected fields |
-| `tools.py` | [llm/tools.py](../src/company_rag/llm/tools.py) and [models/tools.py](../src/company_rag/models/tools.py) | `create_leave_balance_tool()` and `MyLeaveBalanceInput` |
+| `tools.py` | [llm/tools.py](../src/company_rag/llm/tools.py) and [schemas/tools.py](../src/company_rag/schemas/tools.py) | `create_leave_balance_tool()` and `MyLeaveBalanceInput` |
 | `tool_preview.py` | [llm/tool_preview.py](../src/company_rag/llm/tool_preview.py) | `select_leave_tool()` checks the proposed call |
 | `tool_execution.py` | [llm/tool_execution.py](../src/company_rag/llm/tool_execution.py) | `execute_leave_tool_calls()` runs the approved tool |
-| `tool_answer.py` | [llm/tool_answer.py](../src/company_rag/llm/tool_answer.py) and [models/leave.py](../src/company_rag/models/leave.py) | `answer_leave_question()` and `LeaveToolAnswer` |
+| `tool_answer.py` | [llm/tool_answer.py](../src/company_rag/llm/tool_answer.py) and [schemas/leave.py](../src/company_rag/schemas/leave.py) | `answer_leave_question()` and `LeaveToolAnswer` |
 
 ## Configuration and model calls
 

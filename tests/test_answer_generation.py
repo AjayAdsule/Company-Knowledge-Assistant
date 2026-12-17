@@ -9,7 +9,7 @@ from company_rag.guardrails.output import (
     build_citation_allowlist,
     validate_citations,
 )
-from company_rag.models.answers import Answer, Citation
+from company_rag.schemas.answers import Answer, Citation
 
 
 def test_answer_validates_nested_citations_and_serializes():

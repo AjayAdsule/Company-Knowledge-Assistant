@@ -1,6 +1,6 @@
 """Validate the question before scope classification or tool selection."""
 
-from company_rag.models.query import QuestionInput
+from company_rag.schemas.query import QuestionInput
 
 
 def validate_question(question: object) -> str:

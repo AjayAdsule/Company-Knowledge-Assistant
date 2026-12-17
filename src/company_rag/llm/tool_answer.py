@@ -6,8 +6,8 @@ from pydantic import ValidationError
 from company_rag.core.logger import invoke_model, logger, safe_error_details
 from company_rag.llm.tool_execution import execute_leave_tool_calls
 from company_rag.llm.tool_preview import select_leave_tool
-from company_rag.models.leave import LeaveBalance, LeaveToolAnswer
-from company_rag.models.user import UserContext
+from company_rag.schemas.leave import LeaveBalance, LeaveToolAnswer
+from company_rag.schemas.user import UserContext
 
 
 class ToolAnswerError(RuntimeError):

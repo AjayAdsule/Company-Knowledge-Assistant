@@ -6,9 +6,9 @@ from pydantic import ValidationError
 from company_rag.core.authorization import AuthorizationError
 from company_rag.llm.tool_preview import preview_leave_tool_call
 from company_rag.llm.tools import create_leave_balance_tool
-from company_rag.models.leave import LeaveBalance
-from company_rag.models.tools import MyLeaveBalanceInput
-from company_rag.models.user import UserContext
+from company_rag.schemas.leave import LeaveBalance
+from company_rag.schemas.tools import MyLeaveBalanceInput
+from company_rag.schemas.user import UserContext
 from company_rag.services.leave_service import LeaveBalanceError
 
 

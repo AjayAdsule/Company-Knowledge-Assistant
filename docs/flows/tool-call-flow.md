@@ -57,7 +57,7 @@ flowchart TD
 | File | Function or object | Job |
 | --- | --- | --- |
 | `services/leave_service.py` | `load_demo_user(id)` | Find one fictional CSV employee and use their stored role to build context. |
-| `models/user.py` | `UserContext` | Validate employee ID and employee/HR role; does not authenticate anybody. |
+| `schemas/user.py` | `UserContext` | Validate employee ID and employee/HR role; does not authenticate anybody. |
 | `core/authorization.py` | `authorize_leave_read(user, target)` | Allow own records or HR reads; deny other reads before balance access. |
 | `llm/tools.py` | `create_leave_balance_tool(user)` | Return a tool whose closure remembers this backend user. |
 | `llm/tools.py` | `get_my_leave_balance` | Accept no model arguments; call the reader for this user's own ID. Even HR uses their own ID here. |
@@ -68,7 +68,7 @@ flowchart TD
 | `llm/tool_execution.py` | `run_leave_tool(...)` | Keep the existing one-call selection/execution command returning balance JSON. |
 | `services/leave_service.py` | `get_leave_balance(...)` | Check permission, read the same target's CSV record, and return only remaining days and provenance. |
 | `llm/tool_answer.py` | `answer_leave_question(...)` | Coordinate selection, execution, ToolMessage, second request and final validation. |
-| `models/leave.py` | `LeaveToolAnswer` | Pydantic output schema: balance fields plus the answer sentence. |
+| `schemas/leave.py` | `LeaveToolAnswer` | Pydantic output schema: balance fields plus the answer sentence. |
 | `llm/tool_answer.py` | `validate_leave_answer(...)` | Reject schema errors, changed employee/balances/source and unsupported prose. |
 | `core/logger.py` | `invoke_model(...)` | Log start/return/failure and duration without logging question, balance, credentials or response text. |
 | `core/config.py`, `llm/provider.py` | `Settings`, `build_model(...)` | Use existing selected Gemini/Qwen provider, configured model ID, endpoint and credentials. |

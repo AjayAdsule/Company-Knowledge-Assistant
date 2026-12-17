@@ -11,8 +11,8 @@ from company_rag import cli
 from company_rag.core.config import GuardrailSettings, Settings
 from company_rag.guardrails import scope as scope_guardrails
 from company_rag.guardrails.scope import GuardrailError
-from company_rag.models.guardrails import ScopeDecision
 from company_rag.repositories import vector_repository
+from company_rag.schemas.guardrails import ScopeDecision
 from company_rag.services import retrieval_service as retrieval
 
 

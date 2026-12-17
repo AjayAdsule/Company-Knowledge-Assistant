@@ -1,1 +1,1 @@
-"""Pydantic request, response and domain schemas."""
+"""SQLAlchemy database persistence models."""

@@ -8,7 +8,7 @@ from company_rag.guardrails.input import validate_question
 from company_rag.guardrails.output import build_citation_allowlist, validate_citations
 from company_rag.llm.prompts import answer_prompt, build_context
 from company_rag.llm.provider import build_model
-from company_rag.models.answers import Answer
+from company_rag.schemas.answers import Answer
 from company_rag.services.retrieval_service import retrieve_chunks
 
 

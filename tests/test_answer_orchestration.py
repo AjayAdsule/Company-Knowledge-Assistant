@@ -12,7 +12,7 @@ from qdrant_client.models import ScoredPoint
 from company_rag import cli
 from company_rag.guardrails.output import CitationValidationError
 from company_rag.guardrails.scope import GuardrailError
-from company_rag.models.answers import Citation
+from company_rag.schemas.answers import Citation
 from company_rag.services import policy_service as generation
 
 

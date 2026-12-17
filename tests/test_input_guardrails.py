@@ -8,8 +8,8 @@ from pydantic import ValidationError
 from company_rag import cli
 from company_rag.core.config import InputGuardrailSettings
 from company_rag.guardrails.input import validate_question
-from company_rag.models.query import QuestionInput
 from company_rag.repositories import vector_repository
+from company_rag.schemas.query import QuestionInput
 from company_rag.services import retrieval_service as retrieval
 
 

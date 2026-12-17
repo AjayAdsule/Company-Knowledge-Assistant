@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from qdrant_client.models import ScoredPoint
 
-from company_rag.models.answers import Answer, Citation
+from company_rag.schemas.answers import Answer, Citation
 
 
 class CitationValidationError(ValueError):

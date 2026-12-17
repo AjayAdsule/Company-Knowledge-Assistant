@@ -341,7 +341,7 @@ no judge, retry loop or streaming was added.
 ### Answer generation responsibilities
 
 [Policy service](../../src/company_rag/services/policy_service.py) coordinates
-[answer models](../../src/company_rag/models/answers.py) and
+[answer models](../../src/company_rag/schemas/answers.py) and
 [output checks](../../src/company_rag/guardrails/output.py). The CLI handles input and display.
 
 | Name | What is inside it |
@@ -449,7 +449,7 @@ These observations predate the CLI cleanup. See [progress](../progress.md) for c
 - Latest verification: 243 offline tests passed; sync and lint passed. Full
   formatting flags the paused weather exercise, which was left unchanged;
   source/test formatting passes. Live observations are from the user's terminal.
-- Authorization foundation: `models/user.py` defines `UserContext` and `core/authorization.py` defines
+- Authorization foundation: `schemas/user.py` defines `UserContext` and `core/authorization.py` defines
   `authorize_leave_read()` with 22 offline tests. See
   [authorization notes](../reference/authorization-notes.md). Demo session lookup and the protected CSV
   balance reader are connected to an own-balance tool. The user verified E002's

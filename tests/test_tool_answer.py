@@ -10,9 +10,9 @@ from pydantic import ValidationError
 
 from company_rag import cli
 from company_rag.llm import tool_answer, tool_preview
-from company_rag.models.leave import LeaveBalance
-from company_rag.models.user import UserContext
 from company_rag.repositories import employee_repository
+from company_rag.schemas.leave import LeaveBalance
+from company_rag.schemas.user import UserContext
 from company_rag.services import leave_service
 
 
