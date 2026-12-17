@@ -6,7 +6,7 @@ from uuid import NAMESPACE_URL, uuid5
 import pytest
 from langchain_core.documents import Document
 
-from company_rag import indexing
+from company_rag import cli
 from company_rag.repositories import document_repository, vector_repository
 from company_rag.services import ingestion_service
 
@@ -44,7 +44,7 @@ def test_indexes_each_pdf_and_reuses_ids_on_repeat(monkeypatch, tmp_path):
     client.count.side_effect = lambda **kwargs: Mock(count=len(stored))
     monkeypatch.setattr(vector_repository, "QdrantClient", Mock(return_value=client))
 
-    indexing.main()
+    cli.index_policies()
     first_ids = set(stored)
     assert len(first_ids) == 2
     expected_sources = ["policies/leave_policy.pdf", "policies/security_policy.pdf"]
@@ -57,7 +57,7 @@ def test_indexes_each_pdf_and_reuses_ids_on_repeat(monkeypatch, tmp_path):
         assert point.id == str(uuid5(NAMESPACE_URL, identity))
         assert len(point.vector) == 384
 
-    indexing.main()
+    cli.index_policies()
     assert set(stored) == first_ids
     assert factory.call_count == 2  # Once per run, not once per PDF.
     assert model.embed_documents.call_count == 4
@@ -81,7 +81,7 @@ def test_closes_client_if_loading_fails(monkeypatch, tmp_path):
     monkeypatch.setattr(vector_repository, "QdrantClient", Mock(return_value=client))
 
     with pytest.raises(ValueError, match="Invalid PDF"):
-        indexing.main()
+        cli.index_policies()
 
     client.close.assert_called_once()
     client.upsert.assert_not_called()

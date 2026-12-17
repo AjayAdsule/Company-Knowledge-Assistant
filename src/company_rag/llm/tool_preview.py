@@ -1,9 +1,6 @@
 """Inspect one model tool-selection request without executing any tool."""
 
-import argparse
-import json
 import re
-import sys
 from dataclasses import dataclass
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -12,7 +9,6 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.tools import BaseTool
 from pydantic import ValidationError
 
-from company_rag.core.authorization import AuthorizationError
 from company_rag.core.config import Settings
 from company_rag.core.logger import invoke_model, logger, safe_error_details
 from company_rag.guardrails.input import validate_question
@@ -20,7 +16,6 @@ from company_rag.llm.provider import build_model
 from company_rag.llm.tools import create_leave_balance_tool
 from company_rag.models.tools import MyLeaveBalanceInput
 from company_rag.models.user import UserContext
-from company_rag.services.leave_service import DemoSessionError, load_demo_user
 
 selection_prompt = ChatPromptTemplate.from_messages(
     [
@@ -108,25 +103,3 @@ def preview_leave_tool_call(question: str, user: UserContext) -> list[dict]:
     if not selection.response.tool_calls:
         return []
     return [{"name": selection.balance_tool.name, "args": {}}]
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Preview one tool call without executing it")
-    parser.add_argument("--demo-user", required=True, help="Local fixture identity; not login")
-    args = parser.parse_args(argv)
-    try:
-        user = load_demo_user(args.demo_user)
-        question = input("Ask about your remaining leave balance: ")
-        calls = preview_leave_tool_call(question, user)
-    except ValidationError:
-        print("Invalid question or demo user context.", file=sys.stderr)
-        return 2
-    except (DemoSessionError, AuthorizationError, ToolPreviewError) as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-    print(json.dumps({"tool_calls": calls, "executed": False}, indent=2))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

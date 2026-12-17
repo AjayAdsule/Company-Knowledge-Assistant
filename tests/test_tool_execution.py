@@ -7,10 +7,12 @@ from unittest.mock import Mock
 import pytest
 from langchain_core.messages import AIMessage
 
-from company_rag import leave_balances, session
-from company_rag.core.authorization import AuthorizationError, UserContext
+from company_rag import cli
+from company_rag.core.authorization import AuthorizationError
 from company_rag.llm import tool_execution, tool_preview
+from company_rag.models.user import UserContext
 from company_rag.repositories import employee_repository
+from company_rag.services import leave_service
 
 
 @pytest.fixture(autouse=True)
@@ -52,7 +54,7 @@ def dependencies(monkeypatch, tmp_path):
 def test_model_selection_executes_only_current_users_tool_once(
     dependencies, monkeypatch, employee_id, annual
 ):
-    user = session.load_demo_user(employee_id)
+    user = leave_service.load_demo_user(employee_id)
     original = tool_execution.create_leave_balance_tool(user)
     invocation = Mock(wraps=original.invoke)
     wrapper = Mock()
@@ -127,7 +129,7 @@ def test_invalid_or_wrong_employee_output_is_blocked(dependencies, monkeypatch, 
 
 @pytest.mark.parametrize(
     "error",
-    [AuthorizationError("Denied"), leave_balances.LeaveBalanceError("Invalid balance")],
+    [AuthorizationError("Denied"), leave_service.LeaveBalanceError("Invalid balance")],
 )
 def test_permission_or_record_failure_is_not_retried(dependencies, monkeypatch, error):
     tool = Mock()
@@ -155,7 +157,7 @@ def test_unknown_execution_error_is_redacted(dependencies, monkeypatch):
 
 def test_cli_displays_validated_result_only(dependencies, monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda _: "How much annual leave do I have left?")
-    assert tool_execution.main(["--demo-user", "demo-a"]) == 0
+    assert cli.main(["tool-execute", "--demo-user", "demo-a"]) == 0
     output = capsys.readouterr()
     result = json.loads(output.out)
     assert result["executed"] is True
@@ -169,5 +171,5 @@ def test_cli_displays_validated_result_only(dependencies, monkeypatch, capsys):
 def test_cli_no_selection_returns_null_not_a_fabricated_balance(dependencies, monkeypatch, capsys):
     dependencies.bind_tools.return_value.invoke.return_value = AIMessage(content="No tool needed")
     monkeypatch.setattr("builtins.input", lambda _: "An unrelated question")
-    assert tool_execution.main(["--demo-user", "demo-a"]) == 0
+    assert cli.main(["tool-execute", "--demo-user", "demo-a"]) == 0
     assert json.loads(capsys.readouterr().out) == {"executed": False, "result": None}

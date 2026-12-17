@@ -8,11 +8,12 @@ import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import ValidationError
 
-from company_rag import leave_balances
-from company_rag.core.authorization import UserContext
-from company_rag.leave_balances import LeaveBalance
+from company_rag import cli
 from company_rag.llm import tool_answer, tool_preview
+from company_rag.models.leave import LeaveBalance
+from company_rag.models.user import UserContext
 from company_rag.repositories import employee_repository
+from company_rag.services import leave_service
 
 
 @pytest.fixture(autouse=True)
@@ -144,7 +145,7 @@ def test_invalid_selection_never_reaches_execution(dependencies, monkeypatch, na
 def test_missing_or_invalid_record_prevents_second_model_call(dependencies):
     model, _, path = dependencies
     path.write_text("employee_id,annual_remaining,sick_remaining\ndemo-a,-1,1\n", encoding="utf-8")
-    with pytest.raises(leave_balances.LeaveBalanceError):
+    with pytest.raises(leave_service.LeaveBalanceError):
         tool_answer.answer_leave_question("My balance?", demo_user())
     model.with_structured_output.assert_not_called()
 
@@ -208,7 +209,7 @@ def test_sentence_checks_singular_and_zero_without_guessing(annual, sick, senten
 
 def test_cli_prints_only_checked_human_answer(dependencies, monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda _: "How much leave do I have left?")
-    assert tool_answer.main(["--demo-user", "demo-a"]) == 0
+    assert cli.main(["leave", "--demo-user", "demo-a"]) == 0
     output = capsys.readouterr()
     assert output.out == (
         "You have 18 annual leave days and 1 sick leave day remaining.\n"
@@ -219,7 +220,7 @@ def test_cli_prints_only_checked_human_answer(dependencies, monkeypatch, capsys)
 
 def test_cli_json_returns_checked_structured_answer(dependencies, monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda _: "My balance?")
-    assert tool_answer.main(["--demo-user", "demo-a", "--json"]) == 0
+    assert cli.main(["leave", "--demo-user", "demo-a", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["annual_remaining"] == 18
 
 
@@ -229,7 +230,7 @@ def test_cli_withholds_wrong_answer(dependencies, monkeypatch, capsys):
         "private-invalid-answer"
     )
     monkeypatch.setattr("builtins.input", lambda _: "My balance?")
-    assert tool_answer.main(["--demo-user", "demo-a"]) == 1
+    assert cli.main(["leave", "--demo-user", "demo-a"]) == 1
     output = capsys.readouterr()
     assert output.out == ""
     assert "private-invalid-answer" not in output.err

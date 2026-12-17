@@ -6,7 +6,7 @@ from company_rag.core.config import GuardrailSettings, Settings
 from company_rag.core.logger import invoke_model, logger, safe_error_details
 from company_rag.guardrails.input import validate_question
 from company_rag.llm.provider import build_model
-from company_rag.models.guardrails import ScopeDecision as ScopeDecision
+from company_rag.models.guardrails import ScopeDecision
 
 
 class GuardrailError(RuntimeError):

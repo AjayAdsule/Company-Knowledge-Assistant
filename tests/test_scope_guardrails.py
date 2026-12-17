@@ -1,17 +1,17 @@
 """Exercise screening and retrieval gating without model or database calls."""
 
-import runpy
 import socket
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
 
+from company_rag import cli
 from company_rag.core.config import GuardrailSettings, Settings
 from company_rag.guardrails import scope as scope_guardrails
-from company_rag.guardrails.scope import GuardrailError, ScopeDecision
+from company_rag.guardrails.scope import GuardrailError
+from company_rag.models.guardrails import ScopeDecision
 from company_rag.repositories import vector_repository
 from company_rag.services import retrieval_service as retrieval
 
@@ -212,10 +212,10 @@ def test_prompt_shows_fixed_rejection_without_context(monkeypatch, capsys):
     client = Mock()
     monkeypatch.setattr(vector_repository, "QdrantClient", client)
     monkeypatch.setattr("builtins.input", lambda _: "Who won the cricket match?")
-    script = Path(__file__).resolve().parents[1] / "src" / "company_rag" / "llm" / "prompts.py"
-    with pytest.raises(SystemExit, match="supported company policies"):
-        runpy.run_path(str(script), run_name="__main__")
+    assert cli.main(["prompt"]) == 1
+    captured = capsys.readouterr()
+    assert "supported company policies" in captured.err
     client.assert_not_called()
-    output = capsys.readouterr().out
+    output = captured.out
     assert "SYSTEM:" not in output
     assert "HUMAN:" not in output

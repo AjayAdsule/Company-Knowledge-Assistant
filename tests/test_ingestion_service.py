@@ -7,7 +7,7 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from qdrant_client import QdrantClient
 
-from company_rag import indexing
+from company_rag import cli
 from company_rag.repositories import document_repository, vector_repository
 from company_rag.services import ingestion_service as service
 
@@ -57,14 +57,14 @@ def test_single_document_then_repeat_and_batch(policies, monkeypatch, capsys):
             return {p.id: p.payload for p in points}
 
     with monkeypatch.context() as context:
-        context.setattr(indexing, "list_policy_ids", Mock(side_effect=AssertionError("batch scan")))
+        context.setattr(cli, "list_policy_ids", Mock(side_effect=AssertionError("batch scan")))
         result = service.ingest_document("policies/one.pdf")
         assert result.pages == 1
         first = stored()
         assert len(first) == result.chunks > 1
         assert {payload["page"] for payload in first.values()} == {1}
         assert {payload["source"] for payload in first.values()} == {"policies/one.pdf"}
-        assert indexing.cli(["--document", "policies/one.pdf"]) == 0
+        assert cli.main(["index", "--document", "policies/one.pdf"]) == 0
         assert "Indexed: policies/one.pdf" in capsys.readouterr().out
         assert stored() == first
         service.ingest_document("policies/two.pdf")
@@ -72,7 +72,14 @@ def test_single_document_then_repeat_and_batch(policies, monkeypatch, capsys):
         assert len(both) == 2 * len(first)
         assert {v["source"] for v in both.values()} == {"policies/one.pdf", "policies/two.pdf"}
         assert first.items() <= both.items()
-    assert indexing.cli([]) == 0
+    assert (
+        cli.main(
+            [
+                "index",
+            ]
+        )
+        == 0
+    )
     assert stored() == both
     assert model.embed_documents.call_count == 5
 
@@ -111,7 +118,7 @@ def test_bad_pdf_fails_before_embedding_or_writing(policies, monkeypatch, capsys
     monkeypatch.setattr(vector_repository, "QdrantClient", Mock(return_value=client))
     factory = Mock()
     monkeypatch.setattr(service, "create_embeddings", factory)
-    assert indexing.cli(["--document", "policies/invalid.pdf"]) == 1
+    assert cli.main(["index", "--document", "policies/invalid.pdf"]) == 1
     error = capsys.readouterr().err
     assert message in error
     assert str(policies) not in error

@@ -1,3 +1,3 @@
-"""Company Knowledge Assistant: Phase 00 foundation."""
+"""Company Knowledge Assistant."""
 
 __version__ = "0.1.0"

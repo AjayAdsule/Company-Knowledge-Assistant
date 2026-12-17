@@ -1,19 +1,26 @@
-"""One explicit, opt-in model connectivity check; no RAG pipeline."""
+"""Company Knowledge Assistant command-line interface."""
 
 import argparse
+import json
 import sys
 
 from pydantic import ValidationError
 
+from company_rag.core.authorization import AuthorizationError
 from company_rag.core.config import Settings
 from company_rag.core.logger import invoke_model
+from company_rag.guardrails.input import validate_question
+from company_rag.guardrails.output import CitationValidationError
+from company_rag.guardrails.scope import GuardrailError
+from company_rag.llm import prompts, tool_answer, tool_execution, tool_preview
 from company_rag.llm.provider import build_model
+from company_rag.repositories.document_repository import DocumentError, list_policy_ids
+from company_rag.repositories.vector_repository import COLLECTION_NAME
+from company_rag.services import leave_service, policy_service, retrieval_service
+from company_rag.services.ingestion_service import EmptyDocumentError, open_ingestion
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Company RAG — Phase 00")
-    parser.add_argument("command", choices=["smoke"], help="Make one live model connectivity check")
-    parser.parse_args(argv)
+def smoke() -> int:
     try:
         settings = Settings()
     except ValidationError as exc:
@@ -41,6 +48,153 @@ def main(argv: list[str] | None = None) -> int:
         f"Smoke succeeded: received a response from {settings.ai_provider} "
         f"(configured model: {model_id})."
     )
+    return 0
+
+
+def index_policies(document_id: str | None = None) -> None:
+    ids = list_policy_ids() if document_id is None else [document_id]
+    if not ids:
+        print("No PDFs found in data/policies")
+        return
+    with open_ingestion() as service:
+        first = True
+        for source in ids:
+            try:
+                result = service.ingest_document(source)
+            except EmptyDocumentError:
+                if document_id is not None:
+                    raise
+                print(f"Skipped: {source} (no text chunks)")
+                continue
+            if first:
+                status = "Created" if service.collection_created else "Already exists"
+                print(f"{status}: {COLLECTION_NAME}")
+                first = False
+            print(f"Indexed: {result.source} | Pages: {result.pages} | Chunks: {result.chunks}")
+        if not first:
+            print(f"Collection: {COLLECTION_NAME} | Total points: {service.count_points()}")
+
+
+def policy_command(command: str) -> None:
+    if command == "retrieve":
+        for rank, point in enumerate(
+            retrieval_service.retrieve_chunks("Which employee records can HR access?"), start=1
+        ):
+            payload = point.payload or {}
+            print(f"\nResult {rank} | Similarity: {point.score:.4f}")
+            print(f"Source: {payload['source']}")
+            print(f"Page: {payload['page'] + 1}")
+            print(payload["text"])
+        return
+
+    question = validate_question(input("Ask a policy question: "))
+    if command == "ask":
+        print(policy_service.generate_answer(question).model_dump_json(indent=2))
+        return
+
+    chunks = retrieval_service.retrieve_chunks(question)
+    messages = prompts.answer_prompt.invoke(
+        {"question": question, "context": prompts.build_context(chunks)}
+    )
+    for message in messages.to_messages():
+        print(f"\n{message.type.upper()}:\n{message.content}")
+
+
+def leave_command(args: argparse.Namespace) -> None:
+    user = leave_service.load_demo_user(args.demo_user)
+    if args.command == "session":
+        print("Local demo identity only; no login or record access performed.")
+        print(user.model_dump_json(indent=2))
+        return
+    if args.command == "balance":
+        target = args.target if args.target is not None else user.employee_id
+        print(leave_service.get_leave_balance(user, target).model_dump_json(indent=2))
+        return
+
+    question = input("Ask about your remaining leave balance: ")
+    if args.command == "tool-preview":
+        calls = tool_preview.preview_leave_tool_call(question, user)
+        print(json.dumps({"tool_calls": calls, "executed": False}, indent=2))
+    elif args.command == "tool-execute":
+        balance = tool_execution.run_leave_tool(question, user)
+        result = balance.model_dump() if balance is not None else None
+        print(json.dumps({"executed": balance is not None, "result": result}, indent=2))
+    else:
+        answer = tool_answer.answer_leave_question(question, user)
+        if answer is None:
+            print(
+                "No balance tool was selected. Please ask about your own remaining leave balance."
+            )
+        elif args.json:
+            print(answer.model_dump_json(indent=2))
+        else:
+            print(answer.answer)
+            print(f"Source: {answer.source}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("smoke", help="Make one live model connectivity check")
+    index = commands.add_parser("index", help="Index one PDF or all local policies")
+    index.add_argument("--document", help="Policy ID, e.g. policies/leave_policy.pdf")
+    commands.add_parser("ask", help="Ask a policy question with checked citations")
+    commands.add_parser("prompt", help="Inspect the prompt and retrieved evidence")
+    commands.add_parser("retrieve", help="Inspect matches for the sample HR question")
+    session = commands.add_parser("session", help="Inspect a fictional local identity")
+    session.add_argument("demo_user", nargs="?", default="E002")
+    demo = argparse.ArgumentParser(add_help=False)
+    demo.add_argument("--demo-user", required=True, help="Local fixture identity, not login")
+    balance = commands.add_parser("balance", parents=[demo], help="Read authorized CSV data")
+    balance.add_argument("--target", help="Employee ID, defaults to the demo user")
+    commands.add_parser("tool-preview", parents=[demo], help="Preview selection without execution")
+    commands.add_parser("tool-execute", parents=[demo], help="Execute one checked tool call")
+    leave = commands.add_parser("leave", parents=[demo], help="Ask about your remaining leave")
+    leave.add_argument("--json", action="store_true", help="Print the checked structured answer")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "smoke":
+        return smoke()
+    try:
+        if args.command == "index":
+            index_policies(args.document)
+        elif args.command in {"ask", "prompt", "retrieve"}:
+            policy_command(args.command)
+        else:
+            leave_command(args)
+    except ValidationError:
+        print(
+            "Invalid question, user context or settings. Check input and limits.", file=sys.stderr
+        )
+        return 2
+    except DocumentError as exc:
+        print(f"Indexing failed: {exc}", file=sys.stderr)
+        return 1
+    except (
+        GuardrailError,
+        CitationValidationError,
+        policy_service.AnswerGenerationError,
+        AuthorizationError,
+        leave_service.DemoSessionError,
+        leave_service.LeaveBalanceError,
+        tool_preview.ToolPreviewError,
+        tool_execution.ToolExecutionError,
+        tool_answer.ToolAnswerError,
+    ) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except Exception:
+        if args.command == "index":
+            message = "Indexing failed. Check PDF access, embeddings and local Qdrant."
+        elif args.command in {"ask", "prompt", "retrieve"}:
+            message = "Policy retrieval failed. Check local Qdrant and embedding settings."
+        else:
+            message = "Leave lookup failed. Check demo data and model settings."
+        print(message, file=sys.stderr)
+        return 1
     return 0
 
 

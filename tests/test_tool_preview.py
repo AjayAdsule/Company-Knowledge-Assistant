@@ -8,8 +8,10 @@ import pytest
 from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
-from company_rag.core.authorization import UserContext
+from company_rag import cli
 from company_rag.llm import tool_preview
+from company_rag.models.user import UserContext
+from company_rag.services import leave_service
 
 
 @pytest.fixture(autouse=True)
@@ -138,9 +140,9 @@ def test_invalid_question_stops_before_factory_or_model(dependencies, question):
 
 def test_cli_prints_checked_preview_not_model_content(dependencies, monkeypatch, capsys):
     user, balance_tool, _, _ = dependencies
-    monkeypatch.setattr(tool_preview, "load_demo_user", Mock(return_value=user))
+    monkeypatch.setattr(leave_service, "load_demo_user", Mock(return_value=user))
     monkeypatch.setattr("builtins.input", lambda _: "How much leave do I have left?")
-    assert tool_preview.main(["--demo-user", "demo-a"]) == 0
+    assert cli.main(["tool-preview", "--demo-user", "demo-a"]) == 0
     assert json.loads(capsys.readouterr().out) == {
         "tool_calls": [{"name": "get_my_leave_balance", "args": {}}],
         "executed": False,
@@ -150,9 +152,9 @@ def test_cli_prints_checked_preview_not_model_content(dependencies, monkeypatch,
 
 def test_validated_tool_id_is_logged_without_polluting_json(dependencies, monkeypatch, capsys):
     user, _, _, _ = dependencies
-    monkeypatch.setattr(tool_preview, "load_demo_user", Mock(return_value=user))
+    monkeypatch.setattr(leave_service, "load_demo_user", Mock(return_value=user))
     monkeypatch.setattr("builtins.input", lambda _: "How much leave do I have left?")
-    assert tool_preview.main(["--demo-user", "demo-a"]) == 0
+    assert cli.main(["tool-preview", "--demo-user", "demo-a"]) == 0
     output = capsys.readouterr()
     assert json.loads(output.out)["executed"] is False
     assert "LLM invocation returned operation=tool_selection" in output.err

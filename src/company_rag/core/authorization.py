@@ -2,7 +2,7 @@
 
 from pydantic import ValidationError
 
-from company_rag.models.user import UserContext as UserContext
+from company_rag.models.user import UserContext
 
 
 class AuthorizationError(PermissionError):

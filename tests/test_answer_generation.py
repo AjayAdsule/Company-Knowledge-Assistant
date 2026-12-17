@@ -4,13 +4,12 @@ import pytest
 from pydantic import ValidationError
 from qdrant_client.models import ScoredPoint
 
-from company_rag.answer_generation import (
-    Answer,
-    Citation,
+from company_rag.guardrails.output import (
     CitationValidationError,
     build_citation_allowlist,
     validate_citations,
 )
+from company_rag.models.answers import Answer, Citation
 
 
 def test_answer_validates_nested_citations_and_serializes():

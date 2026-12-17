@@ -1,10 +1,9 @@
 """Check prompt assembly without a model download or Qdrant connection."""
 
-import runpy
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from company_rag import cli
 from company_rag.llm.prompts import build_context
 from company_rag.services import retrieval_service as retrieval
 
@@ -20,8 +19,7 @@ def test_prompt_prints_messages_once_with_all_chunks_and_display_pages(monkeypat
     monkeypatch.setattr(retrieval, "retrieve_chunks", retrieve)
     monkeypatch.setattr("builtins.input", lambda _: question)
 
-    script = Path(__file__).resolve().parents[1] / "src" / "company_rag" / "llm" / "prompts.py"
-    runpy.run_path(str(script), run_name="__main__")
+    assert cli.main(["prompt"]) == 0
 
     retrieve.assert_called_once_with(question)
     output = capsys.readouterr().out
@@ -39,7 +37,7 @@ def test_prompt_prints_messages_once_with_all_chunks_and_display_pages(monkeypat
 
 def test_build_context_returns_text_without_question_or_retrieval(monkeypatch):
     retrieve = Mock(side_effect=AssertionError("Context formatting must not run retrieval"))
-    monkeypatch.setattr("company_rag.llm.prompts.retrieve_chunks", retrieve)
+    monkeypatch.setattr("company_rag.services.retrieval_service.retrieve_chunks", retrieve)
     points = [
         SimpleNamespace(payload={"source": "first.pdf", "page": 0, "text": "First text"}),
         SimpleNamespace(payload={"source": "second.pdf", "page": 2, "text": "Second text"}),

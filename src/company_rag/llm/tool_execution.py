@@ -1,19 +1,15 @@
 """Execute one checked own-balance request and return validated data directly."""
 
-import argparse
-import json
-import sys
-
 from langchain_core.tools import BaseTool
 from pydantic import ValidationError
 
 from company_rag.core.authorization import AuthorizationError
-from company_rag.llm.tool_preview import ToolPreviewError, preview_leave_tool_call
+from company_rag.llm.tool_preview import preview_leave_tool_call
 from company_rag.llm.tools import create_leave_balance_tool
 from company_rag.models.leave import LeaveBalance
 from company_rag.models.tools import MyLeaveBalanceInput
 from company_rag.models.user import UserContext
-from company_rag.services.leave_service import DemoSessionError, LeaveBalanceError, load_demo_user
+from company_rag.services.leave_service import LeaveBalanceError
 
 
 class ToolExecutionError(RuntimeError):
@@ -57,39 +53,3 @@ def execute_leave_tool_calls(
     if balance.employee_id != user.employee_id:
         raise ToolExecutionError("The tool returned a balance for a different employee.")
     return balance
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Execute a checked own-balance tool using demo ID")
-    parser.add_argument("--demo-user", required=True, help="Local fixture identity; not login")
-    args = parser.parse_args(argv)
-    try:
-        user = load_demo_user(args.demo_user)
-        question = input("Ask about your remaining leave balance: ")
-        balance = run_leave_tool(question, user)
-    except ValidationError:
-        print("Invalid question or demo user context.", file=sys.stderr)
-        return 2
-    except (
-        DemoSessionError,
-        AuthorizationError,
-        LeaveBalanceError,
-        ToolPreviewError,
-        ToolExecutionError,
-    ) as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-    print(
-        json.dumps(
-            {
-                "executed": balance is not None,
-                "result": balance.model_dump() if balance is not None else None,
-            },
-            indent=2,
-        )
-    )
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

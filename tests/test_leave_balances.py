@@ -5,9 +5,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from company_rag import leave_balances, session
-from company_rag.core.authorization import AuthorizationError, UserContext
+from company_rag import cli
+from company_rag.core.authorization import AuthorizationError
+from company_rag.models.user import UserContext
 from company_rag.repositories import employee_repository
+from company_rag.services import leave_service
 
 
 @pytest.fixture
@@ -31,8 +33,8 @@ def employee_file(monkeypatch, tmp_path):
 def test_allowed_reads_return_only_requested_balance(
     employee_file, actor_id, target_id, annual, sick
 ):
-    user = session.load_demo_user(actor_id)
-    result = leave_balances.get_leave_balance(user, target_id)
+    user = leave_service.load_demo_user(actor_id)
+    result = leave_service.get_leave_balance(user, target_id)
     assert result.model_dump() == {
         "employee_id": target_id,
         "annual_remaining": annual,
@@ -55,29 +57,29 @@ def test_denied_reads_never_open_the_balance_file(monkeypatch, user, target):
     path = Mock()
     monkeypatch.setattr(employee_repository, "EMPLOYEES_PATH", path)
     with pytest.raises(AuthorizationError):
-        leave_balances.get_leave_balance(user, target)
+        leave_service.get_leave_balance(user, target)
     path.open.assert_not_called()
 
 
 def test_authorized_id_and_read_id_have_same_normalization(employee_file):
-    user = session.load_demo_user("demo-a")
-    result = leave_balances.get_leave_balance(user, " demo-a ")
+    user = leave_service.load_demo_user("demo-a")
+    result = leave_service.get_leave_balance(user, " demo-a ")
     assert result.employee_id == "demo-a"
     assert result.annual_remaining == 18
 
 
 def test_hr_unknown_target_is_an_error_not_a_zero_balance(employee_file):
-    user = session.load_demo_user("demo-hr")
-    with pytest.raises(leave_balances.LeaveBalanceError, match="No leave balance"):
-        leave_balances.get_leave_balance(user, "unknown")
+    user = leave_service.load_demo_user("demo-hr")
+    with pytest.raises(leave_service.LeaveBalanceError, match="No leave balance"):
+        leave_service.get_leave_balance(user, "unknown")
 
 
 def test_duplicate_target_is_rejected(employee_file):
     with employee_file.open("a", encoding="utf-8") as file:
         file.write("demo-a,employee,99,99,Duplicate,do-not-return\n")
     user = UserContext(employee_id="demo-a", role="employee")
-    with pytest.raises(leave_balances.LeaveBalanceError, match="Duplicate"):
-        leave_balances.get_leave_balance(user, "demo-a")
+    with pytest.raises(leave_service.LeaveBalanceError, match="Duplicate"):
+        leave_service.get_leave_balance(user, "demo-a")
 
 
 @pytest.mark.parametrize("value", ["", "-1", "1.5", "private-invalid-value"])
@@ -86,26 +88,26 @@ def test_invalid_balance_is_rejected_without_exposing_values(employee_file, valu
         f"employee_id,annual_remaining,sick_remaining\ndemo-a,{value},9\n", encoding="utf-8"
     )
     user = UserContext(employee_id="demo-a", role="employee")
-    with pytest.raises(leave_balances.LeaveBalanceError, match="remaining leave days are invalid"):
-        leave_balances.get_leave_balance(user, "demo-a")
+    with pytest.raises(leave_service.LeaveBalanceError, match="remaining leave days are invalid"):
+        leave_service.get_leave_balance(user, "demo-a")
 
 
 def test_missing_columns_are_rejected(employee_file):
     employee_file.write_text("employee_id,name\ndemo-a,Fictional\n", encoding="utf-8")
     user = UserContext(employee_id="demo-a", role="employee")
-    with pytest.raises(leave_balances.LeaveBalanceError, match="missing required balance columns"):
-        leave_balances.get_leave_balance(user, "demo-a")
+    with pytest.raises(leave_service.LeaveBalanceError, match="missing required balance columns"):
+        leave_service.get_leave_balance(user, "demo-a")
 
 
 def test_unreadable_file_is_an_error(employee_file):
     employee_file.unlink()
     user = UserContext(employee_id="demo-a", role="employee")
-    with pytest.raises(leave_balances.LeaveBalanceError, match="Unable to read"):
-        leave_balances.get_leave_balance(user, "demo-a")
+    with pytest.raises(leave_service.LeaveBalanceError, match="Unable to read"):
+        leave_service.get_leave_balance(user, "demo-a")
 
 
 def test_cli_defaults_to_own_record(employee_file, capsys):
-    assert leave_balances.main(["--demo-user", "demo-a"]) == 0
+    assert cli.main(["balance", "--demo-user", "demo-a"]) == 0
     output = capsys.readouterr()
     assert json.loads(output.out)["employee_id"] == "demo-a"
     assert "do-not-return" not in output.out
@@ -114,14 +116,14 @@ def test_cli_defaults_to_own_record(employee_file, capsys):
 
 
 def test_cli_denial_returns_no_balance(employee_file, capsys):
-    assert leave_balances.main(["--demo-user", "demo-a", "--target", "demo-b"]) == 1
+    assert cli.main(["balance", "--demo-user", "demo-a", "--target", "demo-b"]) == 1
     output = capsys.readouterr()
     assert output.out == ""
     assert "not allowed" in output.err
 
 
 def test_cli_hr_can_read_selected_employee(employee_file, capsys):
-    assert leave_balances.main(["--demo-user", "demo-hr", "--target", "demo-b"]) == 0
+    assert cli.main(["balance", "--demo-user", "demo-hr", "--target", "demo-b"]) == 0
     output = capsys.readouterr()
     assert json.loads(output.out)["employee_id"] == "demo-b"
     assert json.loads(output.out)["annual_remaining"] == 12

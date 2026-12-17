@@ -1,11 +1,6 @@
 """Build policy messages with labelled evidence and one-based page numbers."""
 
 from langchain_core.prompts import ChatPromptTemplate
-from pydantic import ValidationError
-
-from company_rag.guardrails.input import validate_question
-from company_rag.guardrails.scope import GuardrailError
-from company_rag.services.retrieval_service import retrieve_chunks
 
 answer_prompt = ChatPromptTemplate.from_messages(
     [
@@ -41,21 +36,3 @@ def build_context(chunks) -> str:
         )
 
     return "\n\n---\n\n".join(context_parts)
-
-
-if __name__ == "__main__":
-    try:
-        question = validate_question(input("Ask a policy question: "))
-    except ValidationError as exc:
-        details = "; ".join(error["msg"] for error in exc.errors(include_input=False))
-        raise SystemExit(f"Invalid question or input settings: {details}") from None
-
-    try:
-        chunks = retrieve_chunks(question)
-    except GuardrailError as exc:
-        raise SystemExit(str(exc)) from None
-    context = build_context(chunks)
-    messages = answer_prompt.invoke({"question": question, "context": context})
-
-    for message in messages.to_messages():
-        print(f"\n{message.type.upper()}:\n{message.content}")

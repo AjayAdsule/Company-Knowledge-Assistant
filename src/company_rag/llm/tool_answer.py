@@ -1,19 +1,13 @@
 """Complete one own-balance ToolMessage round trip with a checked final answer."""
 
-import argparse
-import sys
-
 from langchain_core.messages import HumanMessage, ToolMessage
 from pydantic import ValidationError
 
-from company_rag.core.authorization import AuthorizationError
 from company_rag.core.logger import invoke_model, logger, safe_error_details
-from company_rag.llm.tool_execution import ToolExecutionError, execute_leave_tool_calls
-from company_rag.llm.tool_preview import ToolPreviewError, select_leave_tool
-from company_rag.models.leave import LeaveBalance
-from company_rag.models.leave import LeaveToolAnswer as LeaveToolAnswer
+from company_rag.llm.tool_execution import execute_leave_tool_calls
+from company_rag.llm.tool_preview import select_leave_tool
+from company_rag.models.leave import LeaveBalance, LeaveToolAnswer
 from company_rag.models.user import UserContext
-from company_rag.services.leave_service import DemoSessionError, LeaveBalanceError, load_demo_user
 
 
 class ToolAnswerError(RuntimeError):
@@ -105,39 +99,3 @@ def answer_leave_question(question: str, user: UserContext) -> LeaveToolAnswer |
         raise
     logger.info("Leave answer checked against authorized tool result")
     return answer
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Ask for a checked conversational leave balance")
-    parser.add_argument("--demo-user", required=True, help="Local fixture identity; not login")
-    parser.add_argument("--json", action="store_true", help="Print the checked structured answer")
-    args = parser.parse_args(argv)
-    try:
-        user = load_demo_user(args.demo_user)
-        question = input("Ask about your remaining leave balance: ")
-        answer = answer_leave_question(question, user)
-    except ValidationError:
-        print("Invalid question or demo user context.", file=sys.stderr)
-        return 2
-    except (
-        DemoSessionError,
-        AuthorizationError,
-        LeaveBalanceError,
-        ToolPreviewError,
-        ToolExecutionError,
-        ToolAnswerError,
-    ) as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-    if answer is None:
-        print("No balance tool was selected. Please ask about your own remaining leave balance.")
-    elif args.json:
-        print(answer.model_dump_json(indent=2))
-    else:
-        print(answer.answer)
-        print(f"Source: {answer.source}")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

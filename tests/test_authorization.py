@@ -3,7 +3,8 @@
 import pytest
 from pydantic import ValidationError
 
-from company_rag.core.authorization import AuthorizationError, UserContext, authorize_leave_read
+from company_rag.core.authorization import AuthorizationError, authorize_leave_read
+from company_rag.models.user import UserContext
 
 
 @pytest.mark.parametrize(
