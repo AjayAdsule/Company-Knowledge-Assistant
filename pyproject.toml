@@ -9,6 +9,7 @@ description = "Company Knowledge Assistant — Phase 00 foundation"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "fastapi>=0.168.1",
     "langchain-core>=1,<2",
     "langchain-google-genai>=4,<5",
     "langchain-huggingface[full]>=1.3.0",
@@ -17,8 +18,10 @@ dependencies = [
     "pydantic>=2,<3",
     "pydantic-settings>=2,<3",
     "pypdf>=7.3.1",
+    "python-multipart>=0.0.20,<1",
     "qdrant-client>=1.20.1,<1.21",
     "sentence-transformers>=6.3.0",
+    "uvicorn>=0.58.0",
 ]
 
 [project.scripts]

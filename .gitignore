@@ -35,3 +35,5 @@ data/forms/*
 !data/forms/.gitkeep
 data/fixtures/*
 !data/fixtures/.gitkeep
+data/uploads/*
+!data/uploads/.gitkeep
