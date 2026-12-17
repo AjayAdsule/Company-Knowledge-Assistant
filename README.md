@@ -57,22 +57,6 @@ flowchart TD
     Check --> Answer["Structured policy answer"]
 ```
 
-The leave-balance flow reads fictional records and applies backend permissions.
-
-```mermaid
-flowchart TD
-    Demo["Demo employee ID"] --> Session["Resolve CSV identity and role"]
-    Session --> Select["Model selects own-balance tool"]
-    Question["Personal balance question"] --> Select
-    Select --> Validate["Validate tool name, arguments and call ID"]
-    Validate --> Permission["Check backend permission"]
-    Permission --> Read["Read authorized CSV balance"]
-    Read --> Message["Return matching ToolMessage"]
-    Message --> Final["Model produces structured answer"]
-    Final --> Verify["Check answer against authorized data"]
-    Verify --> Display["Display checked answer"]
-```
-
 See the [architecture guide](docs/architecture.md) for backend and ingestion details.
 
 ## Technology stack
