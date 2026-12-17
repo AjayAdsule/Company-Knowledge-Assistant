@@ -1,6 +1,7 @@
 """Company Knowledge Assistant command-line interface."""
 
 import argparse
+import asyncio
 import json
 import sys
 
@@ -16,7 +17,7 @@ from company_rag.llm import prompts, tool_answer, tool_execution, tool_preview
 from company_rag.llm.provider import build_model
 from company_rag.repositories.document_repository import DocumentError, list_policy_ids
 from company_rag.repositories.vector_repository import COLLECTION_NAME
-from company_rag.services import leave_service, policy_service, retrieval_service
+from company_rag.services import leave_service, policy_service, queue_service, retrieval_service
 from company_rag.services.ingestion_service import EmptyDocumentError, open_ingestion
 
 
@@ -136,6 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("smoke", help="Make one live model connectivity check")
+    commands.add_parser("queue-check", help="Verify Redis/BullMQ with a temporary diagnostic job")
     index = commands.add_parser("index", help="Index one PDF or all local policies")
     index.add_argument("--document", help="Policy ID, e.g. policies/leave_policy.pdf")
     commands.add_parser("ask", help="Ask a policy question with checked citations")
@@ -159,7 +161,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "smoke":
         return smoke()
     try:
-        if args.command == "index":
+        if args.command == "queue-check":
+            print(asyncio.run(queue_service.check_queue()))
+        elif args.command == "index":
             index_policies(args.document)
         elif args.command in {"ask", "prompt", "retrieve"}:
             policy_command(args.command)
@@ -187,7 +191,9 @@ def main(argv: list[str] | None = None) -> int:
         print(str(exc), file=sys.stderr)
         return 1
     except Exception:
-        if args.command == "index":
+        if args.command == "queue-check":
+            message = "Queue check failed. Check local Redis and queue settings."
+        elif args.command == "index":
             message = "Indexing failed. Check PDF access, embeddings and local Qdrant."
         elif args.command in {"ask", "prompt", "retrieve"}:
             message = "Policy retrieval failed. Check local Qdrant and embedding settings."
