@@ -37,3 +37,6 @@ data/fixtures/*
 !data/fixtures/.gitkeep
 data/uploads/*
 !data/uploads/.gitkeep
+
+# Machine-specific Compose storage overrides.
+compose.override.yaml

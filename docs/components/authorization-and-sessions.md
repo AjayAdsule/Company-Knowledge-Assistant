@@ -12,7 +12,7 @@ A question saying I am HR must not grant access to another employee record.
 
 Pydantic contract definitions live in [models](models.md).
 
-`src/company_rag/core/authorization.py: authorize_leave_read; models/user.py: UserContext; services/leave_service.py: load_demo_user/get_leave_balance; repositories/employee_repository.py: find_records`
+`src/company_rag/core/authorization.py: authorize_leave_read; schemas/user.py: UserContext; services/leave_service.py: load_demo_user/get_leave_balance; repositories/employee_repository.py: find_records`
 
 ## Flow
 
@@ -39,4 +39,4 @@ The demo selector is not authentication. Role validation does not prove login. D
 
 ## Progress
 
-Permission checks protect the CSV balance reader and have offline denial tests. Real token/session verification and API ownership checks remain pending.
+Permission checks protect the CSV balance reader and have offline denial tests. HTTP JWT verification and upload ownership are now implemented separately; see [authentication](authentication.md). Registered accounts are not automatically linked to fictional employee records.

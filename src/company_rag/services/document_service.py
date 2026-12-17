@@ -38,3 +38,35 @@ def store_pdf(
         "size_bytes": len(content),
         "status": "stored",
     }
+
+
+def store_owned_pdf(
+    db, owner_id: str, filename: str | None, content_type: str | None, content: bytes
+):
+    """Persist ownership or compensate by removing this newly created file."""
+    from company_rag.repositories import user_repository
+
+    metadata = store_pdf(filename, content_type, content)
+    try:
+        user_repository.record_upload(db, str(metadata["document_id"]), owner_id)
+    except Exception:
+        db.rollback()
+        document_repository.resolve_upload(str(metadata["document_id"])).unlink(missing_ok=True)
+        raise
+    return metadata
+
+
+def owned_metadata(db, owner_id: str, document_id: str):
+    """Check ownership before touching document storage."""
+    from company_rag.repositories import user_repository
+
+    if user_repository.find_owned_upload(db, document_id, owner_id) is None:
+        raise document_repository.DocumentError("Document was not found.")
+    path = document_repository.resolve_upload(document_id)
+    return {
+        "document_id": document_id,
+        "filename": "upload.pdf",
+        "content_type": "application/pdf",
+        "size_bytes": path.stat().st_size,
+        "status": "stored",
+    }

@@ -92,3 +92,44 @@ class Settings(BaseSettings):
                     "QWEN_BASE_URL must be an HTTPS endpoint without credentials or query"
                 )
         return self
+
+
+class AuthSettings(BaseSettings):
+    """Required private configuration for HTTP authentication only."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+    database_url: SecretStr
+    jwt_secret: SecretStr = Field(min_length=32)
+    access_token_minutes: int = Field(default=30, ge=1, le=60)
+    jwt_issuer: str = "company-rag"
+    jwt_audience: str = "company-rag-api"
+
+    @field_validator("database_url")
+    @classmethod
+    def require_postgres(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().startswith("postgresql+psycopg://"):
+            raise ValueError("DATABASE_URL must use postgresql+psycopg://")
+        return value
+
+
+def get_auth_settings() -> AuthSettings:
+    return AuthSettings()
+
+
+class QueueSettings(BaseSettings):
+    """Redis ingestion connection, independent of model and account credentials."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+    ingestion_queue_name: str = Field(default="document-ingestion", pattern=r"^[a-zA-Z0-9_-]+$")
+    queue_operation_timeout_seconds: float = Field(default=5, gt=0, le=60)
+
+    @field_validator("redis_url")
+    @classmethod
+    def validate_redis_url(cls, value: SecretStr) -> SecretStr:
+        from urllib.parse import urlsplit
+
+        url = urlsplit(value.get_secret_value())
+        if url.scheme not in {"redis", "rediss"} or not url.hostname:
+            raise ValueError("REDIS_URL must use redis:// or rediss:// with a host")
+        return value

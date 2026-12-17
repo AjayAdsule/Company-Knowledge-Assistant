@@ -1,0 +1,79 @@
+"""Password authentication and narrowly scoped access-token validation."""
+
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import jwt
+from pwdlib import PasswordHash
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from company_rag.core.config import AuthSettings
+from company_rag.models.database import Account
+from company_rag.repositories import user_repository
+from company_rag.schemas.auth import Credentials, TokenResponse
+
+passwords = PasswordHash.recommended()
+DUMMY_HASH = passwords.hash("dummy-password-for-timing-only")
+
+
+class AuthenticationError(ValueError):
+    pass
+
+
+class AccountExistsError(ValueError):
+    pass
+
+
+def register(db: Session, credentials: Credentials) -> Account:
+    try:
+        return user_repository.create_account(
+            db, str(credentials.email), passwords.hash(credentials.password.get_secret_value())
+        )
+    except IntegrityError:
+        db.rollback()
+        raise AccountExistsError("Registration could not be completed.") from None
+
+
+def login(db: Session, credentials: Credentials, settings: AuthSettings) -> TokenResponse:
+    account = user_repository.find_by_email(db, str(credentials.email))
+    stored_hash = account.password_hash if account and account.password_hash else DUMMY_HASH
+    valid = passwords.verify(credentials.password.get_secret_value(), stored_hash)
+    if not account or not valid or not account.is_active or not account.password_hash:
+        raise AuthenticationError("Invalid email or password.")
+    now = datetime.now(UTC)
+    lifetime = settings.access_token_minutes * 60
+    token = jwt.encode(
+        {
+            "sub": account.id,
+            "iat": now,
+            "exp": now + timedelta(seconds=lifetime),
+            "iss": settings.jwt_issuer,
+            "aud": settings.jwt_audience,
+            "jti": str(uuid4()),
+            "token_use": "access",
+        },
+        settings.jwt_secret.get_secret_value(),
+        algorithm="HS256",
+    )
+    return TokenResponse(access_token=token, expires_in=lifetime)
+
+
+def authenticate(db: Session, token: str, settings: AuthSettings) -> Account:
+    try:
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret.get_secret_value(),
+            algorithms=["HS256"],
+            issuer=settings.jwt_issuer,
+            audience=settings.jwt_audience,
+            options={"require": ["sub", "exp", "iat", "iss", "aud", "jti", "token_use"]},
+        )
+        if claims["token_use"] != "access":
+            raise AuthenticationError("Invalid or expired token.")
+        account = db.get(Account, claims["sub"])
+    except jwt.InvalidTokenError:
+        raise AuthenticationError("Invalid or expired token.") from None
+    if not account or not account.is_active:
+        raise AuthenticationError("Invalid or expired token.")
+    return account
