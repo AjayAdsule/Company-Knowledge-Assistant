@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from company_rag.config import InputGuardrailSettings
+from company_rag.core.config import InputGuardrailSettings
 
 
 class QuestionInput(BaseModel):

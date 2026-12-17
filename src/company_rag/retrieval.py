@@ -1,6 +1,6 @@
 """CLI for inspecting the highest-ranking policy chunks."""
 
-from company_rag.scope_guardrails import GuardrailError
+from company_rag.guardrails.scope import GuardrailError
 from company_rag.services.retrieval_service import retrieve_chunks as retrieve_chunks
 
 if __name__ == "__main__":

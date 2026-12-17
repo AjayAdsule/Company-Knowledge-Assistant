@@ -3,8 +3,8 @@
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import ValidationError
 
-from company_rag.input_guardrails import validate_question
-from company_rag.scope_guardrails import GuardrailError
+from company_rag.guardrails.input import validate_question
+from company_rag.guardrails.scope import GuardrailError
 from company_rag.services.retrieval_service import retrieve_chunks
 
 answer_prompt = ChatPromptTemplate.from_messages(

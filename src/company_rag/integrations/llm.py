@@ -1,6 +1,6 @@
 from langchain_core.language_models.chat_models import BaseChatModel
 
-from company_rag.config import Settings
+from company_rag.core.config import Settings
 
 
 def build_model(settings: Settings) -> BaseChatModel:

@@ -5,7 +5,7 @@ import sys
 
 from pydantic import ValidationError
 
-from company_rag.authorization import AuthorizationError
+from company_rag.core.authorization import AuthorizationError
 from company_rag.models.leave import LeaveBalance as LeaveBalance
 from company_rag.services.leave_service import (
     DemoSessionError,

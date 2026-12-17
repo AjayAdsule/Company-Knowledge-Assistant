@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from company_rag.llm_logging import configure_logging, invoke_model, safe_error_details
+from company_rag.core.logger import configure_logging, invoke_model, safe_error_details
 
 
 def test_logs_start_and_return_without_request_or_response_data(capsys):

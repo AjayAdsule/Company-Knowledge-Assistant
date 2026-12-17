@@ -4,17 +4,17 @@ import sys
 
 from pydantic import ValidationError
 
+from company_rag.guardrails.output import CitationValidationError
+from company_rag.guardrails.output import build_citation_allowlist as build_citation_allowlist
+from company_rag.guardrails.output import validate_citations as validate_citations
+from company_rag.guardrails.scope import GuardrailError
 from company_rag.models.answers import Answer as Answer
 from company_rag.models.answers import Citation as Citation
-from company_rag.scope_guardrails import GuardrailError
 from company_rag.services.policy_service import INSUFFICIENT_CONTEXT as INSUFFICIENT_CONTEXT
 from company_rag.services.policy_service import (
     AnswerGenerationError,
-    CitationValidationError,
     generate_answer,
 )
-from company_rag.services.policy_service import build_citation_allowlist as build_citation_allowlist
-from company_rag.services.policy_service import validate_citations as validate_citations
 
 
 def main() -> int:

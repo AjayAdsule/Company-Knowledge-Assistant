@@ -8,7 +8,7 @@ from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
 from company_rag import __version__, cli
-from company_rag.config import Settings
+from company_rag.core.config import Settings
 
 
 @pytest.fixture(autouse=True)

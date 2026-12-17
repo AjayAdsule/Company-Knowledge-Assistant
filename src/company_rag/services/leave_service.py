@@ -2,7 +2,7 @@
 
 from pydantic import ValidationError
 
-from company_rag.authorization import authorize_leave_read
+from company_rag.core.authorization import authorize_leave_read
 from company_rag.models.leave import LeaveBalance
 from company_rag.models.user import UserContext
 from company_rag.repositories import employee_repository

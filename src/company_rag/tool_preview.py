@@ -12,11 +12,11 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.tools import BaseTool
 from pydantic import ValidationError
 
-from company_rag.authorization import AuthorizationError
-from company_rag.config import Settings
-from company_rag.input_guardrails import validate_question
+from company_rag.core.authorization import AuthorizationError
+from company_rag.core.config import Settings
+from company_rag.core.logger import invoke_model, logger, safe_error_details
+from company_rag.guardrails.input import validate_question
 from company_rag.integrations.llm import build_model
-from company_rag.llm_logging import invoke_model, logger, safe_error_details
 from company_rag.models.tools import MyLeaveBalanceInput
 from company_rag.models.user import UserContext
 from company_rag.services.leave_service import DemoSessionError, load_demo_user

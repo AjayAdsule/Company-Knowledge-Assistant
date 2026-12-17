@@ -5,9 +5,9 @@ import sys
 
 from pydantic import ValidationError
 
-from company_rag.config import Settings
+from company_rag.core.config import Settings
+from company_rag.core.logger import invoke_model
 from company_rag.integrations.llm import build_model
-from company_rag.llm_logging import invoke_model
 
 
 def main(argv: list[str] | None = None) -> int:

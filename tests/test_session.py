@@ -3,7 +3,7 @@
 import pytest
 
 from company_rag import session
-from company_rag.authorization import AuthorizationError, authorize_leave_read
+from company_rag.core.authorization import AuthorizationError, authorize_leave_read
 from company_rag.repositories import employee_repository
 
 

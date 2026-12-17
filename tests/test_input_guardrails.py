@@ -7,8 +7,8 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-from company_rag.config import InputGuardrailSettings
-from company_rag.input_guardrails import QuestionInput, validate_question
+from company_rag.core.config import InputGuardrailSettings
+from company_rag.guardrails.input import QuestionInput, validate_question
 from company_rag.repositories import vector_repository
 from company_rag.services import retrieval_service as retrieval
 

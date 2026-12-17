@@ -7,7 +7,7 @@ import sys
 from langchain_core.tools import BaseTool
 from pydantic import ValidationError
 
-from company_rag.authorization import AuthorizationError
+from company_rag.core.authorization import AuthorizationError
 from company_rag.models.leave import LeaveBalance
 from company_rag.models.tools import MyLeaveBalanceInput
 from company_rag.models.user import UserContext

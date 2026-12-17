@@ -3,7 +3,7 @@
 from langchain_core.tools import tool
 
 from company_rag.cli import build_model
-from company_rag.config import Settings
+from company_rag.core.config import Settings
 
 
 @tool

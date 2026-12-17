@@ -2,9 +2,9 @@
 
 from qdrant_client.models import ScoredPoint
 
+from company_rag.guardrails.scope import guard_question
 from company_rag.ingestion.embeddings import create_embeddings
 from company_rag.repositories import vector_repository
-from company_rag.scope_guardrails import guard_question
 
 
 def retrieve_chunks(question: str) -> list[ScoredPoint]:

@@ -8,7 +8,7 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from company_rag import leave_balances, session, tool_execution, tool_preview
-from company_rag.authorization import AuthorizationError, UserContext
+from company_rag.core.authorization import AuthorizationError, UserContext
 from company_rag.repositories import employee_repository
 
 

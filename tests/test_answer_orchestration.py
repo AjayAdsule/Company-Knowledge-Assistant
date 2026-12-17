@@ -10,7 +10,9 @@ from pydantic import ValidationError
 from qdrant_client.models import ScoredPoint
 
 from company_rag import answer_generation
-from company_rag.scope_guardrails import GuardrailError
+from company_rag.guardrails.output import CitationValidationError
+from company_rag.guardrails.scope import GuardrailError
+from company_rag.models.answers import Citation
 from company_rag.services import policy_service as generation
 
 
@@ -43,7 +45,7 @@ def dependencies(monkeypatch):
     ]
     expected = generation.Answer(
         answer="Passwords must contain at least 14 characters.",
-        citations=[generation.Citation(source="policies/security_policy.pdf", page=1)],
+        citations=[Citation(source="policies/security_policy.pdf", page=1)],
     )
     retrieve = Mock(return_value=chunks)
     settings = Mock()
@@ -111,7 +113,7 @@ def test_guardrail_rejection_cannot_reach_answer_model(dependencies):
 
 def test_malformed_retrieved_metadata_stops_before_model(dependencies):
     dependencies.chunks[0].payload["page"] = None
-    with pytest.raises(generation.CitationValidationError):
+    with pytest.raises(CitationValidationError):
         generation.generate_answer("What is the password policy?")
     dependencies.build.assert_not_called()
 
@@ -119,9 +121,9 @@ def test_malformed_retrieved_metadata_stops_before_model(dependencies):
 def test_model_cannot_return_an_unretrieved_citation(dependencies, capsys):
     dependencies.structured.invoke.return_value = generation.Answer(
         answer="An answer with an invented page.",
-        citations=[generation.Citation(source="policies/security_policy.pdf", page=99)],
+        citations=[Citation(source="policies/security_policy.pdf", page=99)],
     )
-    with pytest.raises(generation.CitationValidationError, match="not retrieved"):
+    with pytest.raises(CitationValidationError, match="not retrieved"):
         generation.generate_answer("What is the password policy?")
     assert capsys.readouterr().out == ""
 
@@ -216,7 +218,7 @@ def test_main_rejects_invalid_citations_without_printing_answer(dependencies, mo
     monkeypatch.setattr("builtins.input", lambda _: "What is the password policy?")
     dependencies.structured.invoke.return_value = generation.Answer(
         answer="Do not print this answer.",
-        citations=[generation.Citation(source="invented.pdf", page=1)],
+        citations=[Citation(source="invented.pdf", page=1)],
     )
     assert answer_generation.main() == 1
     output = capsys.readouterr()

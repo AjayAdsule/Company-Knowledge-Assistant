@@ -1,6 +1,6 @@
 from langchain_core.tools import BaseTool, tool
 
-from company_rag.authorization import AuthorizationError
+from company_rag.core.authorization import AuthorizationError
 from company_rag.models.tools import MyLeaveBalanceInput as MyLeaveBalanceInput
 from company_rag.models.user import UserContext
 from company_rag.services.leave_service import get_leave_balance

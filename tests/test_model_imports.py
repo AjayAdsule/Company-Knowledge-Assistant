@@ -8,11 +8,11 @@ import pytest
 @pytest.mark.parametrize(
     ("legacy", "canonical", "name"),
     [
-        ("authorization", "user", "UserContext"),
-        ("input_guardrails", "query", "QuestionInput"),
+        ("core.authorization", "user", "UserContext"),
+        ("guardrails.input", "query", "QuestionInput"),
         ("answer_generation", "answers", "Citation"),
         ("answer_generation", "answers", "Answer"),
-        ("scope_guardrails", "guardrails", "ScopeDecision"),
+        ("guardrails.scope", "guardrails", "ScopeDecision"),
         ("leave_balances", "leave", "LeaveBalance"),
         ("tool_answer", "leave", "LeaveToolAnswer"),
         ("tools", "tools", "MyLeaveBalanceInput"),

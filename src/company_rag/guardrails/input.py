@@ -1,4 +1,4 @@
-"""Basic question validation; scope and injection classification come later."""
+"""Validate the question before scope classification or tool selection."""
 
 from company_rag.models.query import QuestionInput as QuestionInput
 

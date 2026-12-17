@@ -9,10 +9,10 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-from company_rag import scope_guardrails
-from company_rag.config import GuardrailSettings, Settings
+from company_rag.core.config import GuardrailSettings, Settings
+from company_rag.guardrails import scope as scope_guardrails
+from company_rag.guardrails.scope import GuardrailError, ScopeDecision
 from company_rag.repositories import vector_repository
-from company_rag.scope_guardrails import GuardrailError, ScopeDecision
 from company_rag.services import retrieval_service as retrieval
 
 

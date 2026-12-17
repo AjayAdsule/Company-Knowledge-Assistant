@@ -1,21 +1,15 @@
 """Generate a structured policy answer and validate its citation references."""
 
-from collections.abc import Sequence
-
 from pydantic import ValidationError
-from qdrant_client.models import ScoredPoint
 
-from company_rag.config import Settings
-from company_rag.input_guardrails import validate_question
+from company_rag.core.config import Settings
+from company_rag.core.logger import invoke_model, logger, safe_error_details
+from company_rag.guardrails.input import validate_question
+from company_rag.guardrails.output import build_citation_allowlist, validate_citations
 from company_rag.integrations.llm import build_model
-from company_rag.llm_logging import invoke_model, logger, safe_error_details
-from company_rag.models.answers import Answer, Citation
+from company_rag.models.answers import Answer
 from company_rag.prompts import answer_prompt, build_context
 from company_rag.services.retrieval_service import retrieve_chunks
-
-
-class CitationValidationError(ValueError):
-    """Citation membership cannot be established from the retrieved metadata."""
 
 
 class AnswerGenerationError(RuntimeError):
@@ -23,30 +17,6 @@ class AnswerGenerationError(RuntimeError):
 
 
 INSUFFICIENT_CONTEXT = "The supplied context does not answer this question."
-
-
-def build_citation_allowlist(chunks: Sequence[ScoredPoint]) -> set[tuple[str, int]]:
-    """Convert retrieved source/page pairs into allowed, one-based citations."""
-    allowed = set()
-    for chunk in chunks:
-        payload = chunk.payload or {}
-        source = payload.get("source")
-        page = payload.get("page")
-        if not isinstance(source, str) or not source.strip() or type(page) is not int or page < 0:
-            raise CitationValidationError("Retrieved chunk has invalid source/page metadata.")
-        citation = Citation(source=source, page=page + 1)
-        allowed.add((citation.source, citation.page))
-    return allowed
-
-
-def validate_citations(answer: Answer, chunks: Sequence[ScoredPoint]) -> Answer:
-    """Check schema and exact citation pairs, not answer truth or authorization."""
-    validated = Answer.model_validate(answer.model_dump())
-    allowed = build_citation_allowlist(chunks)
-    for citation in validated.citations:
-        if (citation.source, citation.page) not in allowed:
-            raise CitationValidationError("Answer cites a source/page pair that was not retrieved.")
-    return validated
 
 
 def generate_answer(question: str) -> Answer:

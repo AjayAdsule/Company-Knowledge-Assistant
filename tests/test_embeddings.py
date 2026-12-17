@@ -7,7 +7,7 @@ import pytest
 from langchain_core.documents import Document
 from pydantic import ValidationError
 
-from company_rag.config import EmbeddingSettings
+from company_rag.core.config import EmbeddingSettings
 from company_rag.ingestion import embeddings
 
 

@@ -2,7 +2,7 @@
 
 from langchain_huggingface import HuggingFaceEmbeddings
 
-from company_rag.config import EmbeddingSettings
+from company_rag.core.config import EmbeddingSettings
 from company_rag.ingestion.chunking import split_chunks
 from company_rag.ingestion.pdf_loader import load_pdf
 
