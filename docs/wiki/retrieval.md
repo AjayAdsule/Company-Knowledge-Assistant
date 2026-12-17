@@ -10,9 +10,7 @@ The answer model needs relevant evidence rather than an entire company document 
 
 ## Source and responsibility
 
-`src/company_rag/retrieval.py: retrieve_chunks(question)`
-
-Current source paths are authoritative; the layered folders are only scaffolded.
+`src/company_rag/services/retrieval_service.py: retrieve_chunks(question)`
 
 ## Flow
 

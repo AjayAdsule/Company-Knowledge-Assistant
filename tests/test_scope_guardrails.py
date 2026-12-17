@@ -9,9 +9,11 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-from company_rag import retrieval, scope_guardrails
+from company_rag import scope_guardrails
 from company_rag.config import GuardrailSettings, Settings
+from company_rag.repositories import vector_repository
 from company_rag.scope_guardrails import GuardrailError, ScopeDecision
+from company_rag.services import retrieval_service as retrieval
 
 
 @pytest.fixture(autouse=True)
@@ -67,7 +69,7 @@ def test_rejected_decisions_never_reach_embeddings_or_qdrant(monkeypatch, decisi
     mock_classifier(monkeypatch, {"decision": decision, "reason": "Untrusted model reason"})
     client = Mock()
     embeddings = Mock()
-    monkeypatch.setattr(retrieval, "QdrantClient", client)
+    monkeypatch.setattr(vector_repository, "QdrantClient", client)
     monkeypatch.setattr(retrieval, "create_embeddings", embeddings)
 
     with pytest.raises(GuardrailError) as caught:
@@ -92,7 +94,7 @@ def test_rejected_decisions_never_reach_embeddings_or_qdrant(monkeypatch, decisi
 def test_malformed_decision_stops_retrieval(monkeypatch, response):
     mock_classifier(monkeypatch, response)
     client = Mock()
-    monkeypatch.setattr(retrieval, "QdrantClient", client)
+    monkeypatch.setattr(vector_repository, "QdrantClient", client)
     with pytest.raises(GuardrailError, match="Retrieval was stopped"):
         retrieval.retrieve_chunks("What is the leave policy?")
     client.assert_not_called()
@@ -102,7 +104,7 @@ def test_api_failure_is_redacted_and_never_retrieves(monkeypatch):
     model, _ = mock_classifier(monkeypatch, None)
     model.with_structured_output.return_value.invoke.side_effect = TimeoutError("test-secret")
     client = Mock()
-    monkeypatch.setattr(retrieval, "QdrantClient", client)
+    monkeypatch.setattr(vector_repository, "QdrantClient", client)
     with pytest.raises(GuardrailError) as caught:
         retrieval.retrieve_chunks("What is the leave policy?")
     assert "test-secret" not in str(caught.value)
@@ -112,7 +114,7 @@ def test_api_failure_is_redacted_and_never_retrieves(monkeypatch):
 
 def test_missing_classifier_model_stops_retrieval(monkeypatch):
     client = Mock()
-    monkeypatch.setattr(retrieval, "QdrantClient", client)
+    monkeypatch.setattr(vector_repository, "QdrantClient", client)
     with pytest.raises(GuardrailError, match="GUARDRAIL_MODEL"):
         retrieval.retrieve_chunks("What is the leave policy?")
     client.assert_not_called()
@@ -127,7 +129,7 @@ def test_http_failure_reports_stage_and_status_without_response_details(monkeypa
         "test-secret: private provider response"
     )
     client = Mock()
-    monkeypatch.setattr(retrieval, "QdrantClient", client)
+    monkeypatch.setattr(vector_repository, "QdrantClient", client)
 
     with pytest.raises(GuardrailError) as caught:
         retrieval.retrieve_chunks("What is the leave policy?")
@@ -157,7 +159,7 @@ def test_allowed_question_is_screened_before_client_construction(monkeypatch):
         events.append("connect")
         return client
 
-    monkeypatch.setattr(retrieval, "QdrantClient", connect)
+    monkeypatch.setattr(vector_repository, "QdrantClient", connect)
     embeddings = Mock()
     embeddings.embed_query.return_value = [0.1, 0.2]
     monkeypatch.setattr(retrieval, "create_embeddings", Mock(return_value=embeddings))
@@ -208,7 +210,7 @@ def test_disabled_gemini_cannot_be_used_as_classifier(monkeypatch):
 def test_prompt_shows_fixed_rejection_without_context(monkeypatch, capsys):
     mock_classifier(monkeypatch, {"decision": "out_of_scope", "reason": "Do not display this"})
     client = Mock()
-    monkeypatch.setattr(retrieval, "QdrantClient", client)
+    monkeypatch.setattr(vector_repository, "QdrantClient", client)
     monkeypatch.setattr("builtins.input", lambda _: "Who won the cricket match?")
     script = Path(__file__).resolve().parents[1] / "src" / "company_rag" / "prompts.py"
     with pytest.raises(SystemExit, match="supported company policies"):

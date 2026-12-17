@@ -24,6 +24,7 @@ Every topic follows: summary → purpose → source → flow → inputs/outputs/
 
 | Order | Topic | What you learn |
 | --- | --- | --- |
+| 0 | [Models and backend layers](wiki/models.md) | Upload responsibilities and canonical Pydantic contracts |
 | 1 | [PDF loading](wiki/pdf-loading.md) | PDF text, Documents and page metadata |
 | 2 | [Chunking](wiki/chunking.md) | Chunk size, overlap and metadata preservation |
 | 3 | [Embeddings](wiki/embeddings.md) | Document/query vectors and model consistency |

@@ -5,8 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from company_rag import retrieval
 from company_rag.prompts import build_context
+from company_rag.services import retrieval_service as retrieval
 
 
 def test_prompt_prints_messages_once_with_all_chunks_and_display_pages(monkeypatch, capsys):

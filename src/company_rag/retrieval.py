@@ -1,23 +1,7 @@
-from qdrant_client import QdrantClient
+"""CLI for inspecting the highest-ranking policy chunks."""
 
-from company_rag.embeddings import create_embeddings
-from company_rag.scope_guardrails import GuardrailError, guard_question
-
-
-def retrieve_chunks(question: str):
-    question = guard_question(question)
-    client = QdrantClient(url="http://localhost:6333")
-    try:
-        embedding = create_embeddings()
-        query_vector = embedding.embed_query(question)
-
-        result = client.query_points(
-            collection_name="company_policies", query=query_vector, limit=3, with_payload=True
-        )
-        return result.points
-    finally:
-        client.close()
-
+from company_rag.scope_guardrails import GuardrailError
+from company_rag.services.retrieval_service import retrieve_chunks as retrieve_chunks
 
 if __name__ == "__main__":
     question = "Which employee records can HR access?"

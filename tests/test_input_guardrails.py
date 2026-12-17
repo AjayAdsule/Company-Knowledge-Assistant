@@ -7,9 +7,10 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-from company_rag import retrieval
 from company_rag.config import InputGuardrailSettings
 from company_rag.input_guardrails import QuestionInput, validate_question
+from company_rag.repositories import vector_repository
+from company_rag.services import retrieval_service as retrieval
 
 
 @pytest.fixture(autouse=True)
@@ -57,7 +58,7 @@ def test_invalid_limit_is_rejected(monkeypatch, limit):
 def test_invalid_question_cannot_construct_client_or_embedding_model(monkeypatch, question):
     client = Mock(side_effect=AssertionError("Must not connect to Qdrant"))
     model = Mock(side_effect=AssertionError("Must not load an embedding model"))
-    monkeypatch.setattr(retrieval, "QdrantClient", client)
+    monkeypatch.setattr(vector_repository, "QdrantClient", client)
     monkeypatch.setattr(retrieval, "create_embeddings", model)
     with pytest.raises(ValidationError):
         retrieval.retrieve_chunks(question)

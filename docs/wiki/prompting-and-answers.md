@@ -10,9 +10,10 @@ A citation must refer to evidence actually retrieved; missing evidence should no
 
 ## Source and responsibility
 
-`src/company_rag/prompts.py: build_context/answer_prompt; answer_generation.py: generate_answer/validate_citations`
+Pydantic contract definitions now live in [models/](models.md). Original modules
+retain compatibility imports.
 
-Current source paths are authoritative; the layered folders are only scaffolded.
+`src/company_rag/prompts.py: build_context/answer_prompt; services/policy_service.py: generate_answer/validate_citations`
 
 ## Flow
 

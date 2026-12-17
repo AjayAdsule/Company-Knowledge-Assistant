@@ -9,8 +9,9 @@ import pytest
 from pydantic import ValidationError
 from qdrant_client.models import ScoredPoint
 
-from company_rag import answer_generation as generation
+from company_rag import answer_generation
 from company_rag.scope_guardrails import GuardrailError
+from company_rag.services import policy_service as generation
 
 
 @pytest.fixture(autouse=True)
@@ -155,7 +156,7 @@ def test_answer_error_reports_only_valid_http_status(dependencies, status, monke
     dependencies.structured.invoke.side_effect = error
     monkeypatch.setattr("builtins.input", lambda _: "What is the password policy?")
 
-    assert generation.main() == 1
+    assert answer_generation.main() == 1
     output = capsys.readouterr()
     assert output.out == ""
     assert "request or structured-output parsing (RuntimeError" in output.err
@@ -207,7 +208,7 @@ def test_uncited_model_claim_is_replaced_with_insufficient_context(dependencies)
 
 def test_main_prints_only_checked_answer_json(dependencies, monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda _: "What is the password policy?")
-    assert generation.main() == 0
+    assert answer_generation.main() == 0
     assert json.loads(capsys.readouterr().out) == dependencies.expected.model_dump()
 
 
@@ -217,7 +218,7 @@ def test_main_rejects_invalid_citations_without_printing_answer(dependencies, mo
         answer="Do not print this answer.",
         citations=[generation.Citation(source="invented.pdf", page=1)],
     )
-    assert generation.main() == 1
+    assert answer_generation.main() == 1
     output = capsys.readouterr()
     assert output.out == ""
     assert "not retrieved" in output.err
@@ -226,6 +227,6 @@ def test_main_rejects_invalid_citations_without_printing_answer(dependencies, mo
 
 def test_main_shows_local_validation_error_without_retrieval(dependencies, monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda _: "   ")
-    assert generation.main() == 2
+    assert answer_generation.main() == 2
     dependencies.retrieve.assert_not_called()
     assert "Invalid question" in capsys.readouterr().err
