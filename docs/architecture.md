@@ -119,14 +119,14 @@ an untested default.
 ## Advanced retrieval flow (planned)
 
 The next retrieval improvements are step-back prompting, query rewriting and
-multi-query retrieval. They are planned strategies and are not part of the
+HyDE (hypothetical document embedding) queries. They are planned strategies and are not part of the
 current answer path yet. The intended flow is:
 
 ```mermaid
 flowchart TD
     Question["User question"] --> Guard["Validate and screen question"]
     Guard --> Rewrite["Rewrite query and generate step-back question"]
-    Rewrite --> Queries["Original + rewritten + step-back queries"]
+    Rewrite --> Queries["Original + rewritten + step-back + HyDE queries"]
     Queries --> Search["Retrieve chunks for each query"]
     Search --> Merge["Deduplicate and combine ranked results"]
     Merge --> Context["Build evidence context"]

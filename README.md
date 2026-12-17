@@ -36,7 +36,44 @@ router or exposed through an API. Demo employee selection is not authentication.
 | Tool conversation | Preserve model history and call ID, return a matching ToolMessage, and check the final answer against the authorized balance. |
 | Diagnostics | Colored terminal logs for model invocation start/return/failure, duration and safe error metadata. |
 
-For architecture and request flows, see the [architecture guide](docs/architecture.md).
+## Architecture and request flows
+
+The policy question flow below shows the planned advanced retrieval steps. Step-back,
+query rewriting, and HyDE expansion are not connected to the current answer path yet.
+
+```mermaid
+flowchart TD
+    PDF["Local policy PDFs"] --> Load["Load and chunk documents"]
+    Load --> Embed["Create local embeddings"]
+    Embed --> Store[("Qdrant policy collection")]
+    Question["Policy question"] --> Guard["Validate and screen question"]
+    Guard --> Expand["Planned: rewrite, step-back and HyDE queries"]
+    Expand --> Search["Retrieve evidence for each query"]
+    Store --> Search
+    Search --> Merge["Combine and deduplicate results"]
+    Merge --> Prompt["Build evidence context"]
+    Prompt --> LLM["Gemini or Qwen"]
+    LLM --> Check["Validate answer and citations"]
+    Check --> Answer["Structured policy answer"]
+```
+
+The leave-balance flow reads fictional records and applies backend permissions.
+
+```mermaid
+flowchart TD
+    Demo["Demo employee ID"] --> Session["Resolve CSV identity and role"]
+    Session --> Select["Model selects own-balance tool"]
+    Question["Personal balance question"] --> Select
+    Select --> Validate["Validate tool name, arguments and call ID"]
+    Validate --> Permission["Check backend permission"]
+    Permission --> Read["Read authorized CSV balance"]
+    Read --> Message["Return matching ToolMessage"]
+    Message --> Final["Model produces structured answer"]
+    Final --> Verify["Check answer against authorized data"]
+    Verify --> Display["Display checked answer"]
+```
+
+See the [architecture guide](docs/architecture.md) for backend and ingestion details.
 
 ## Technology stack
 
