@@ -12,8 +12,6 @@ A provider failure and a local KeyError need different diagnosis; a single gener
 
 `src/company_rag/llm_logging.py: invoke_model/configure_logging/safe_error_details`
 
-Current source paths are authoritative; the layered folders are only scaffolded.
-
 ## Flow
 
 ```text

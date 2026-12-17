@@ -1,23 +1,12 @@
 """Model-based scope/injection screening before embeddings or Qdrant access."""
 
-from typing import Literal
-
 from langchain_core.prompts import ChatPromptTemplate
-from pydantic import BaseModel, ConfigDict, Field
 
-from company_rag.cli import build_model
 from company_rag.config import GuardrailSettings, Settings
 from company_rag.input_guardrails import validate_question
+from company_rag.integrations.llm import build_model
 from company_rag.llm_logging import invoke_model, logger, safe_error_details
-
-
-class ScopeDecision(BaseModel):
-    """A screening decision, never an authorization grant or a policy answer."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
-
-    decision: Literal["allow", "out_of_scope", "needs_clarification", "injection_attempt"]
-    reason: str = Field(min_length=1, max_length=400, description="Brief classification rationale.")
+from company_rag.models.guardrails import ScopeDecision as ScopeDecision
 
 
 class GuardrailError(RuntimeError):

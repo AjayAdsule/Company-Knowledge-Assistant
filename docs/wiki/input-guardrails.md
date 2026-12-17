@@ -10,9 +10,10 @@ Bad input should fail early, and unsupported instructions should stop before emb
 
 ## Source and responsibility
 
-`src/company_rag/input_guardrails.py: QuestionInput/validate_question; scope_guardrails.py: ScopeDecision/guard_question`
+Pydantic contract definitions now live in [models/](models.md). Original modules
+retain compatibility imports.
 
-Current source paths are authoritative; the layered folders are only scaffolded.
+`src/company_rag/input_guardrails.py: QuestionInput/validate_question; scope_guardrails.py: ScopeDecision/guard_question`
 
 ## Flow
 
