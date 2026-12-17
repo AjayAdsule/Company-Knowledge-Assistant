@@ -7,7 +7,7 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from qdrant_client import QdrantClient
 
-from company_rag import chunking, document_loader, embeddings, indexing
+from company_rag import indexing
 from company_rag.repositories import document_repository, vector_repository
 from company_rag.services import ingestion_service as service
 
@@ -119,9 +119,3 @@ def test_bad_pdf_fails_before_embedding_or_writing(policies, monkeypatch, capsys
     client.create_collection.assert_not_called()
     client.close.assert_called_once()
     factory.assert_not_called()
-
-
-def test_legacy_ingestion_paths_share_implementations():
-    assert document_loader.load_pdf is service.load_pdf
-    assert chunking.split_chunks is service.split_chunks
-    assert embeddings.create_embeddings is service.create_embeddings

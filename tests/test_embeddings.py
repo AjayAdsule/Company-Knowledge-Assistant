@@ -1,6 +1,8 @@
 """Check embedding configuration and the example without downloading a model."""
 
+import runpy
 import socket
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -8,7 +10,7 @@ from langchain_core.documents import Document
 from pydantic import ValidationError
 
 from company_rag.core.config import EmbeddingSettings
-from company_rag.ingestion import embeddings
+from company_rag.ingestion import chunking, embeddings, pdf_loader
 
 
 @pytest.fixture(autouse=True)
@@ -39,7 +41,7 @@ def test_embedding_settings_load_dotenv_and_environment(monkeypatch, tmp_path):
     assert EmbeddingSettings().embedding_model == "test-from-environment"
 
 
-def test_example_uses_configured_model_and_embeds_document_chunks(monkeypatch):
+def test_example_uses_configured_model_and_embeds_document_chunks(monkeypatch, capsys):
     monkeypatch.setenv("EMBEDDING_MODEL", "test-embedding-model")
     constructor = Mock()
     model = constructor.return_value
@@ -54,10 +56,12 @@ def test_example_uses_configured_model_and_embeds_document_chunks(monkeypatch):
     ]
     loader = Mock(return_value=documents)
     splitter = Mock(return_value=chunks)
-    monkeypatch.setattr(embeddings, "load_pdf", loader)
-    monkeypatch.setattr(embeddings, "split_chunks", splitter)
+    monkeypatch.setattr(pdf_loader, "load_pdf", loader)
+    monkeypatch.setattr(chunking, "split_chunks", splitter)
 
-    result = embeddings.main()
+    script = Path(__file__).resolve().parents[1] / "scripts/learning/inspect_pdf.py"
+    monkeypatch.setattr("company_rag.repositories.document_repository.resolve_policy", lambda x: x)
+    runpy.run_path(str(script))["main"](["vectors"])
 
     constructor.assert_called_once_with(
         model_name="test-embedding-model",
@@ -70,4 +74,4 @@ def test_example_uses_configured_model_and_embeds_document_chunks(monkeypatch):
         ["First synthetic chunk", "Second synthetic chunk"]
     )
     model.embed_query.assert_not_called()
-    assert result == expected_vectors
+    assert "Vectors: 2 | Dimensions: 3" in capsys.readouterr().out
