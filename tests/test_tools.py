@@ -5,8 +5,8 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-from company_rag import tools
 from company_rag.core.authorization import AuthorizationError, UserContext
+from company_rag.llm import tools
 from company_rag.repositories import employee_repository
 
 

@@ -212,7 +212,7 @@ def test_prompt_shows_fixed_rejection_without_context(monkeypatch, capsys):
     client = Mock()
     monkeypatch.setattr(vector_repository, "QdrantClient", client)
     monkeypatch.setattr("builtins.input", lambda _: "Who won the cricket match?")
-    script = Path(__file__).resolve().parents[1] / "src" / "company_rag" / "prompts.py"
+    script = Path(__file__).resolve().parents[1] / "src" / "company_rag" / "llm" / "prompts.py"
     with pytest.raises(SystemExit, match="supported company policies"):
         runpy.run_path(str(script), run_name="__main__")
     client.assert_not_called()

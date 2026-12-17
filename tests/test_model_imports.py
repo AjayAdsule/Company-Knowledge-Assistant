@@ -14,8 +14,8 @@ import pytest
         ("answer_generation", "answers", "Answer"),
         ("guardrails.scope", "guardrails", "ScopeDecision"),
         ("leave_balances", "leave", "LeaveBalance"),
-        ("tool_answer", "leave", "LeaveToolAnswer"),
-        ("tools", "tools", "MyLeaveBalanceInput"),
+        ("llm.tool_answer", "leave", "LeaveToolAnswer"),
+        ("llm.tools", "tools", "MyLeaveBalanceInput"),
     ],
 )
 def test_legacy_and_new_imports_share_one_model_class(legacy, canonical, name):

@@ -1,4 +1,4 @@
-"""This file generate prompt in system and human"""
+"""Build policy messages with labelled evidence and one-based page numbers."""
 
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import ValidationError

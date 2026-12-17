@@ -8,8 +8,8 @@ import pytest
 from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
-from company_rag import tool_preview
 from company_rag.core.authorization import UserContext
+from company_rag.llm import tool_preview
 
 
 @pytest.fixture(autouse=True)

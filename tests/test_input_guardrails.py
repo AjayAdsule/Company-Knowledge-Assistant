@@ -71,7 +71,7 @@ def test_prompt_rejects_invalid_input_before_retrieval(monkeypatch, capsys, ques
     retrieve = Mock(side_effect=AssertionError("Must not retrieve invalid input"))
     monkeypatch.setattr(retrieval, "retrieve_chunks", retrieve)
     monkeypatch.setattr("builtins.input", lambda _: question)
-    script = Path(__file__).resolve().parents[1] / "src" / "company_rag" / "prompts.py"
+    script = Path(__file__).resolve().parents[1] / "src" / "company_rag" / "llm" / "prompts.py"
     with pytest.raises(SystemExit, match="Invalid question"):
         runpy.run_path(str(script), run_name="__main__")
     retrieve.assert_not_called()

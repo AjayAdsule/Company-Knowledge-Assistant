@@ -16,11 +16,11 @@ from company_rag.core.authorization import AuthorizationError
 from company_rag.core.config import Settings
 from company_rag.core.logger import invoke_model, logger, safe_error_details
 from company_rag.guardrails.input import validate_question
-from company_rag.integrations.llm import build_model
+from company_rag.llm.provider import build_model
+from company_rag.llm.tools import create_leave_balance_tool
 from company_rag.models.tools import MyLeaveBalanceInput
 from company_rag.models.user import UserContext
 from company_rag.services.leave_service import DemoSessionError, load_demo_user
-from company_rag.tools import create_leave_balance_tool
 
 selection_prompt = ChatPromptTemplate.from_messages(
     [
