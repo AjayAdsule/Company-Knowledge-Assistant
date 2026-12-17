@@ -115,7 +115,7 @@ an untested default.
 
 ## Implemented boundaries
 
-The [ingestion guide](wiki/indexing.md) shows the single-file and batch paths.
+The [ingestion guide](components/indexing.md) shows the single-file and batch paths.
 The company-rag command delegates to shared services through cli.py.
 The policy repository currently resolves local policy IDs. A future upload
 repository must associate server-generated IDs with owners and durable paths

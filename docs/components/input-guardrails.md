@@ -10,7 +10,7 @@ Bad input should fail early, and unsupported instructions should stop before emb
 
 ## Source and responsibility
 
-Pydantic contract definitions now live in [models/](models.md).
+Pydantic contract definitions live in [models](models.md).
 
 `src/company_rag/guardrails/input.py: QuestionInput/validate_question; guardrails/scope.py: ScopeDecision/guard_question`
 

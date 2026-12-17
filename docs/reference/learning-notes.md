@@ -1,6 +1,6 @@
 # Learning notes: PDF indexing and retrieval
 
-> Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
+> Reference evidence. Start at the [documentation home](../README.md) and [progress tracker](../progress.md).
 
 ## Pipeline built
 

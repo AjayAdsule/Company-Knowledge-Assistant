@@ -1,6 +1,6 @@
 # Company assistant: the complete leave-tool flow
 
-> Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
+> Flow reference. Start at the [documentation home](../README.md) and [progress tracker](../progress.md).
 
 ## Run it
 

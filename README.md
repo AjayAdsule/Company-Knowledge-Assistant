@@ -215,7 +215,7 @@ uv run company-rag index --document policies/leave_policy.pdf
 ```
 
 Use an existing policy ID relative to `data/`. This reads only the selected
-PDF. The final count covers the entire collection. See the [ingestion guide](docs/wiki/indexing.md).
+PDF. The final count covers the entire collection. See the [ingestion guide](docs/components/indexing.md).
 
 ### Index all policy PDFs
 
@@ -395,13 +395,11 @@ uv run ruff format src tests
 
 ## Project guides
 
-- [Tool round trip: complete flow and file explanations](docs/tool.md)
-- [Indexing and policy request flow diagrams](docs/flow.md)
-- [Authorization rules and demo sessions](docs/authorization.md)
-- [Tool-calling learning history and logging](docs/tool-calling.md)
-- [Input guardrails and classifier configuration](docs/input-guardrails.md)
-- [Manual baseline questions and results](docs/baseline-results.md)
-- [Indexing and retrieval learning notes](docs/learning-notes.md)
+- [Application flows and file explanations](docs/flows/system-flow.md)
+- [Tool round trip](docs/flows/tool-call-flow.md)
+- [Component documentation](docs/README.md)
+- [Manual baseline questions and results](docs/reference/baseline-results.md)
+- [Indexing and retrieval learning notes](docs/reference/learning-notes.md)
 - [Current checkpoint and session handoff](docs/project-handoff.md)
 
 Contributor and assistant scope rules are in [AGENTS.md](AGENTS.md). This README

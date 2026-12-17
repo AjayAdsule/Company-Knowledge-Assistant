@@ -25,7 +25,7 @@ Controllers own HTTP. Services own workflows. Repositories own persistence. Mode
 ## Try it
 
 ```text
-No API or worker command exists yet. Do not run the planned paths as if implemented.
+uv run uvicorn company_rag.main:create_app --factory --reload
 ```
 
 Commands with model invocations are live and may incur provider charges. No
@@ -37,4 +37,4 @@ Demo IDs cannot authenticate HTTP requests. Bound upload sizes, reject invalid P
 
 ## Progress
 
-User authorized FastAPI uploads and selected BullMQ. The shared ingestion service handles local policies. HTTP dependencies, Redis/Compose, upload storage, routes and worker are pending. See [architecture](../architecture.md).
+User authorized FastAPI uploads and selected BullMQ. The shared ingestion service handles local policies. The application factory registers health and upload controllers. Open `http://127.0.0.1:8000/health` or `/docs` for Swagger. Accepted PDFs are saved under server-generated IDs in `data/uploads/`. Authentication, ownership and worker processing are pending. See [architecture](../architecture.md).

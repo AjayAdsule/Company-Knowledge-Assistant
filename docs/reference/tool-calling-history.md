@@ -1,8 +1,8 @@
 # Learning step: bind a tool and inspect the model's request
 
-> Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
+> Reference evidence. Start at the [documentation home](../README.md) and [progress tracker](../progress.md).
 
-For the complete implemented round trip, read [tool.md](tool.md). The sections
+For the complete implemented round trip, read [tool call flow](../flows/tool-call-flow.md). The sections
 below retain the step-by-step learning history. llm/tool_answer.py now adds the
 second model call and checked conversational output; live verification of that
 new command is pending.

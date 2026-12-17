@@ -17,7 +17,7 @@ to follow one PDF from loading to storage. The old file handled several jobs.
 
 Run `uv run company-rag index` for all policies or
 `uv run company-rag index --document policies/leave_policy.pdf` for one.
-See the [indexing diagram](wiki/indexing.md) for the full flow.
+See the [indexing diagram](components/indexing.md) for the full flow.
 
 ## PDF processing and policy questions
 

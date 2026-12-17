@@ -1,16 +1,16 @@
 # Project flow: PDF → vectors → question → prompt → answer checks
 
-> Reference guide / learning evidence. Start at the [wiki home](README.md); current task status lives in the [progress tracker](progress.md).
+> Flow reference. Start at the [documentation home](../README.md) and [progress tracker](../progress.md).
 
 Read this file to understand which Python file runs at each step and what it
 does. Full progress and session-resume instructions are in
-[project-handoff.md](project-handoff.md).
+[project-handoff.md](../project-handoff.md).
 
 **Current state:** PDF indexing, retrieval, input screening and prompt preview
 work across all five policy PDFs (33 stored points). Answer generation is
 connected to schema/citation checks and tested offline. The user's six-case live
 regression passed: five policy answers and one insufficient-evidence abstention.
-Earlier errors remain recorded in [baseline-results.md](baseline-results.md).
+Earlier errors remain recorded in [baseline-results.md](../reference/baseline-results.md).
 The `prompts` command remains a preview; the `answer_generation` command asks for
 an answer.
 
@@ -79,9 +79,9 @@ upload validation endpoint or OCR pipeline.
 
 ### Step 2 — Start the indexing script
 
-**File:** [cli.py](../src/company_rag/cli.py).
+**File:** [cli.py](../../src/company_rag/cli.py).
 
-The CLI calls [the ingestion service](../src/company_rag/services/ingestion_service.py).
+The CLI calls [the ingestion service](../../src/company_rag/services/ingestion_service.py).
 The repository resolves each policy ID under data/policies/. Use
 `uv run company-rag index --document policies/leave_policy.pdf` to process
 one file. The service loads the embedding model once, then the vector repository
@@ -89,7 +89,7 @@ creates the collection if needed and upserts the resulting points.
 
 ### Step 3 — Load pages
 
-**File:** [ingestion/pdf_loader.py](../src/company_rag/ingestion/pdf_loader.py).
+**File:** [ingestion/pdf_loader.py](../../src/company_rag/ingestion/pdf_loader.py).
 **Function:** `load_pdf(pdf_path)`.
 
 Inside this file:
@@ -107,7 +107,7 @@ Example result: three page Documents, rather than one giant string.
 
 ### Step 4 — Split pages into chunks
 
-**File:** [ingestion/chunking.py](../src/company_rag/ingestion/chunking.py).
+**File:** [ingestion/chunking.py](../../src/company_rag/ingestion/chunking.py).
 **Function:** `split_chunks(documents)`.
 
 Inside this file, `RecursiveCharacterTextSplitter` splits the page Documents
@@ -119,7 +119,7 @@ Our security PDF produced seven chunks from three nonempty pages.
 
 ### Step 5 — Embed chunk text
 
-**File:** [ingestion/embeddings.py](../src/company_rag/ingestion/embeddings.py).
+**File:** [ingestion/embeddings.py](../../src/company_rag/ingestion/embeddings.py).
 **Function:** `create_embeddings()`.
 **Method called by indexing:** `embed_documents(texts)`.
 
@@ -137,7 +137,7 @@ metadata.
 
 ### Step 6 — Build points and save them
 
-**File:** [vector repository](../src/company_rag/repositories/vector_repository.py).
+**File:** [vector repository](../../src/company_rag/repositories/vector_repository.py).
 **Operations:** `uuid5()`, `models.PointStruct`, `client.upsert()`.
 
 After embedding, this file pairs each chunk with its vector and creates:
@@ -210,8 +210,8 @@ schema failures also stop before retrieval.
 
 ### Step 1 — Read and validate the question
 
-**Entry file:** [cli.py](../src/company_rag/cli.py).
-**Validation file:** [guardrails/input.py](../src/company_rag/guardrails/input.py).
+**Entry file:** [cli.py](../../src/company_rag/cli.py).
+**Validation file:** [guardrails/input.py](../../src/company_rag/guardrails/input.py).
 **Names:** `QuestionInput`, `validate_question(question)`.
 
 The main block reads terminal input and passes it to Pydantic validation. It must
@@ -224,7 +224,7 @@ Example: `"  What is the password policy?  "` becomes
 ### Step 2 — Classify scope and injection intent
 
 **Caller:** `services/retrieval_service.py`, at the start of `retrieve_chunks()`.
-**Screening file:** [guardrails/scope.py](../src/company_rag/guardrails/scope.py).
+**Screening file:** [guardrails/scope.py](../../src/company_rag/guardrails/scope.py).
 **Names:** `guard_question()`, `classify_question()`, `ScopeDecision`.
 
 `guard_question()` performs local validation and calls the classifier.
@@ -248,7 +248,7 @@ grant permissions. Leave reads use separate backend authorization. Upload access
 
 ### Step 3 — Embed the question and search stored vectors
 
-**File:** [services/retrieval_service.py](../src/company_rag/services/retrieval_service.py).
+**File:** [services/retrieval_service.py](../../src/company_rag/services/retrieval_service.py).
 **Function:** `retrieve_chunks(question)`.
 
 After `guard_question()` allows the question:
@@ -270,7 +270,7 @@ material.
 
 ### Step 4 — Build context from the results
 
-**File:** [llm/prompts.py](../src/company_rag/llm/prompts.py).
+**File:** [llm/prompts.py](../../src/company_rag/llm/prompts.py).
 **Function:** `build_context(chunks)`.
 
 This function returns a string combining each result's text, source and displayed
@@ -294,7 +294,7 @@ retrieve data or print anything.
 
 ### Step 5 — Fill and preview the answer prompt
 
-**File:** [llm/prompts.py](../src/company_rag/llm/prompts.py).
+**File:** [llm/prompts.py](../../src/company_rag/llm/prompts.py).
 **Object:** `answer_prompt`, built using `ChatPromptTemplate.from_messages()`.
 
 The SYSTEM message defines answering rules. The HUMAN message contains the
@@ -340,9 +340,9 @@ no judge, retry loop or streaming was added.
 
 ### Answer generation responsibilities
 
-[Policy service](../src/company_rag/services/policy_service.py) coordinates
-[answer models](../src/company_rag/models/answers.py) and
-[output checks](../src/company_rag/guardrails/output.py). The CLI handles input and display.
+[Policy service](../../src/company_rag/services/policy_service.py) coordinates
+[answer models](../../src/company_rag/models/answers.py) and
+[output checks](../../src/company_rag/guardrails/output.py). The CLI handles input and display.
 
 | Name | What is inside it |
 | --- | --- |
@@ -369,14 +369,14 @@ claims. Use `uv run company-rag ask` for the interactive answer path.
 
 | File | Contents and role |
 | --- | --- |
-| [core/config.py](../src/company_rag/core/config.py) | `Settings` for main chat; `EmbeddingSettings` for embeddings; `InputGuardrailSettings` for question length; `GuardrailSettings` for classifier selection. Reads env settings. |
-| [cli.py](../src/company_rag/cli.py) | Dispatches commands, including the optional model smoke check. [llm/provider.py](../src/company_rag/llm/provider.py) builds the model. |
-| [__init__.py](../src/company_rag/__init__.py) | Package identity/version; no PDF processing or API call. |
-| [.env.example](../.env.example) | Shareable settings template. Actual credentials belong only in ignored `.env`. |
-| [pyproject.toml](../pyproject.toml) | Dependencies, Python requirement, CLI entry point, test and formatting settings. |
-| [uv.lock](../uv.lock) | Exact resolved package versions. |
-| [inspect_qdrant.py](../scripts/inspect_qdrant.py) | Reads one stored vector, payload, collection configuration and count. It closes the client using `try/finally` and never inserts data. |
-| [tests/](../tests/) | Offline schema, configuration, classifier, embedding, prompt and inspection checks using mocks where external work is involved. |
+| [core/config.py](../../src/company_rag/core/config.py) | `Settings` for main chat; `EmbeddingSettings` for embeddings; `InputGuardrailSettings` for question length; `GuardrailSettings` for classifier selection. Reads env settings. |
+| [cli.py](../../src/company_rag/cli.py) | Dispatches commands, including the optional model smoke check. [llm/provider.py](../../src/company_rag/llm/provider.py) builds the model. |
+| [__init__.py](../../src/company_rag/__init__.py) | Package identity/version; no PDF processing or API call. |
+| [.env.example](../../.env.example) | Shareable settings template. Actual credentials belong only in ignored `.env`. |
+| [pyproject.toml](../../pyproject.toml) | Dependencies, Python requirement, CLI entry point, test and formatting settings. |
+| [uv.lock](../../uv.lock) | Exact resolved package versions. |
+| [inspect_qdrant.py](../../scripts/inspect_qdrant.py) | Reads one stored vector, payload, collection configuration and count. It closes the client using `try/finally` and never inserts data. |
+| [tests/](../../tests/) | Offline schema, configuration, classifier, embedding, prompt and inspection checks using mocks where external work is involved. |
 
 Important settings:
 
@@ -434,9 +434,9 @@ No document reload happens in the second flow. The stored PDF text supplies the
 evidence; the question vector finds it. The classifier and answer generator have
 different jobs even if they use the same provider.
 
-## 7. Historical checkpoints
+## 7. Checkpoint notes
 
-These observations predate the CLI cleanup. See [progress](progress.md) for current status.
+These observations predate the CLI cleanup. See [progress](../progress.md) for current status.
 
 - Working: five-policy indexing (33 points), stable IDs for unchanged input, stored-vector
   inspection, top-three retrieval, local input validation, model-based screening,
@@ -451,7 +451,7 @@ These observations predate the CLI cleanup. See [progress](progress.md) for curr
   source/test formatting passes. Live observations are from the user's terminal.
 - Authorization foundation: `models/user.py` defines `UserContext` and `core/authorization.py` defines
   `authorize_leave_read()` with 22 offline tests. See
-  [authorization.md](authorization.md). Demo session lookup and the protected CSV
+  [authorization notes](../reference/authorization-notes.md). Demo session lookup and the protected CSV
   balance reader are connected to an own-balance tool. The user verified E002's
   live selection and execution; the result was 24 annual days and 1 sick day.
 - `llm/tool_preview.py` selects and validates without execution.
@@ -461,12 +461,12 @@ These observations predate the CLI cleanup. See [progress](progress.md) for curr
   message/call ID/history for a ToolMessage round trip and a checked conversational
   answer. Do not implement it until the user resumes. The weather exercise is paused.
 
-Resume by reading this diagram guide and [project-handoff.md](project-handoff.md),
+Resume by reading this diagram guide and [project-handoff.md](../project-handoff.md),
 then inspecting the current code before starting the next small step.
 
 ### Resumed ToolMessage round trip (2026-12-16)
 
-The newer [tool.md](tool.md) guide supersedes the earlier pause checkpoint above.
+The newer [tool call flow](tool-call-flow.md) guide supersedes the earlier pause checkpoint above.
 `llm/tool_answer.py` now keeps the original model response and history, executes the
 authorized own-balance tool once, attaches a matching ToolMessage and makes a
 second model request. Python validates the final schema, employee ID, balances,

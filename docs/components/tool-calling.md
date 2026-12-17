@@ -10,7 +10,7 @@ Policy PDFs describe entitlements but cannot provide an employee current remaini
 
 ## Source and responsibility
 
-Pydantic contract definitions now live in [models/](models.md).
+Pydantic contract definitions live in [models](models.md).
 
 `src/company_rag/llm/tools.py; llm/tool_preview.py; llm/tool_execution.py; llm/tool_answer.py`
 

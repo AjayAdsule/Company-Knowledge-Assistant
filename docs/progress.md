@@ -9,10 +9,15 @@
 Policy RAG and protected fictional leave-record tools are implemented. The
 ToolMessage conversational flow passes offline tests; live verification is still
 pending. The user now prioritizes a layered FastAPI upload backend with BullMQ.
-A1 and A2 are complete for local policies. Next is A3a, the FastAPI app and health check.
+A1 and A2 are complete for local policies. A3a and A3b are complete. The A4
+storage slice is implemented locally. Ownership and authenticated HTTP identity
+remain open.
 The user wants guided implementation in small steps: upload route, ingestion
 queue and worker first, then query rewriting, step-back, decomposition, HyDE
 and rank fusion. None of these new runtime features is complete.
+
+Documentation is organized into application flows, component guides and
+reference evidence. This file remains the only active roadmap.
 
 ## Learning and implementation agreement
 
@@ -26,8 +31,8 @@ Preserve the paused learning exercise. No commit/push unless requested.
 The immediate destination is **PDF upload → durable storage → BullMQ/Redis →
 separate worker → load/chunk/embed → Qdrant → job status**.
 
-See [single-document ingestion](wiki/indexing.md) for the completed prerequisite.
-Continue with A3a when requested.
+See [single-document ingestion](components/indexing.md) for the completed prerequisite.
+Continue with A3b when requested.
 
 ## Completed and evidenced work
 
@@ -61,7 +66,7 @@ claim later phases are complete because helper functions exist.
 
 - [x] **A1a: Explain upload layers and move existing Pydantic contracts.** Canonical
   classes live in models/user.py, query.py, answers.py, guardrails.py, leave.py
-  and tools.py. Use direct model imports. Configuration is in core/config.py. See [models wiki](wiki/models.md).
+  and tools.py. Use direct model imports. Configuration is in core/config.py. See [models wiki](components/models.md).
 - [x] **A1b** Move the loader, chunker and embedding factory into ingestion/.
 - [x] **A1c** Extract policy file, Qdrant and employee CSV repositories.
 - [x] **A1d** Share ingestion, retrieval, policy and leave services across callers.
@@ -70,6 +75,9 @@ claim later phases are complete because helper functions exist.
   separate sources, page metadata, invalid files and unchanged repeat indexing.
 - [x] **Pre-API cleanup** Remove legacy wrappers and consolidate CLI commands,
   guardrails, model integrations and exercises. See the [command guide](../README.md).
+- [x] **A3a** App factory and GET /health verified with FastAPI TestClient.
+- [x] **A3b** `/upload-document` validates multipart type, size and readable PDF text with typed response. Full suite passed 301 tests.
+- [x] **A4 storage slice** Saves valid uploads under server-generated UUIDs in `data/uploads/` and returns the document ID. Ownership and authentication remain open.
 - [ ] **A3: Add FastAPI application/controllers.** Health, bounded PDF upload and
   typed responses; configure app lifecycle. Check official APIs/package resolution
   before adding fastapi, uvicorn and multipart support.
@@ -93,8 +101,7 @@ claim later phases are complete because helper functions exist.
   chunk → embed → Qdrant → completed status → relevant retrieval, plus regression
   tests. Mock external calls in unit tests; record actual integration evidence.
 
-FastAPI and BullMQ are authorized next scope; they are not installed or running
-in this repo. Do not add an unrelated query queue, UI, autonomous agents or cloud
+FastAPI and Uvicorn are installed. BullMQ is planned for A5. Do not add an unrelated query queue, UI, autonomous agents or cloud
 deployment as part of upload ingestion.
 
 ## After A7 — advanced retrieval, one strategy at a time
@@ -171,7 +178,7 @@ except for that known formatting failure. No live model calls were made.
 - The 2026-12-17 learning pace and A/B milestones were mirrored in Notion;
   all newly planned implementation/acceptance steps remain unchecked.
 - baseline-results.md and learning-notes.md: observed evidence, not a second roadmap.
-- project-handoff.md: short resume pointer; historical sessions are archived.
+- project-handoff.md: short resume pointer.
 
 ## A1a verification — 2026-12-17
 
@@ -201,4 +208,4 @@ The ten CLI commands share `company_rag/cli.py`. Canonical packages now hold
 the implementation. Nine obsolete compatibility tests were replaced by 16 CLI
 checks. The offline suite passed 297 tests. The weather exercise moved to
 `scripts/learning/` with updated imports and its original formatting.
-The next task is A3a. No live provider, HTTP or queue acceptance is claimed.
+At the cleanup checkpoint the next task was A3a. No live provider, HTTP or queue acceptance is claimed.

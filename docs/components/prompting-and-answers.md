@@ -10,7 +10,7 @@ A citation must refer to evidence actually retrieved; missing evidence should no
 
 ## Source and responsibility
 
-Pydantic contract definitions now live in [models/](models.md).
+Pydantic contract definitions live in [models](models.md).
 
 `src/company_rag/llm/prompts.py: build_context/answer_prompt; services/policy_service.py: generate_answer; guardrails/output.py: validate_citations`
 

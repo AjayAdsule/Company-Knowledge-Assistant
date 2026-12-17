@@ -10,7 +10,7 @@ A question saying I am HR must not grant access to another employee record.
 
 ## Source and responsibility
 
-Pydantic contract definitions now live in [models/](models.md).
+Pydantic contract definitions live in [models](models.md).
 
 `src/company_rag/core/authorization.py: authorize_leave_read; models/user.py: UserContext; services/leave_service.py: load_demo_user/get_leave_balance; repositories/employee_repository.py: find_records`
 
