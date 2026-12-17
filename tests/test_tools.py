@@ -5,8 +5,9 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-from company_rag import leave_balances, tools
+from company_rag import tools
 from company_rag.authorization import AuthorizationError, UserContext
+from company_rag.repositories import employee_repository
 
 
 @pytest.fixture
@@ -19,7 +20,7 @@ def employee_file(monkeypatch, tmp_path):
         "demo-hr,20,10,Fictional HR,private\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(leave_balances, "EMPLOYEES_PATH", path)
+    monkeypatch.setattr(employee_repository, "EMPLOYEES_PATH", path)
     return path
 
 

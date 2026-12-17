@@ -7,6 +7,7 @@ import pytest
 
 from company_rag import leave_balances, session
 from company_rag.authorization import AuthorizationError, UserContext
+from company_rag.repositories import employee_repository
 
 
 @pytest.fixture
@@ -19,8 +20,7 @@ def employee_file(monkeypatch, tmp_path):
         "demo-hr,hr,20,10,Fictional HR,do-not-return\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(leave_balances, "EMPLOYEES_PATH", path)
-    monkeypatch.setattr(session, "FIXTURES_DIR", tmp_path)
+    monkeypatch.setattr(employee_repository, "EMPLOYEES_PATH", path)
     return path
 
 
@@ -53,7 +53,7 @@ def test_allowed_reads_return_only_requested_balance(
 )
 def test_denied_reads_never_open_the_balance_file(monkeypatch, user, target):
     path = Mock()
-    monkeypatch.setattr(leave_balances, "EMPLOYEES_PATH", path)
+    monkeypatch.setattr(employee_repository, "EMPLOYEES_PATH", path)
     with pytest.raises(AuthorizationError):
         leave_balances.get_leave_balance(user, target)
     path.open.assert_not_called()

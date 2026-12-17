@@ -4,11 +4,12 @@ import pytest
 
 from company_rag import session
 from company_rag.authorization import AuthorizationError, authorize_leave_read
+from company_rag.repositories import employee_repository
 
 
 @pytest.fixture
 def employee_file(monkeypatch, tmp_path):
-    monkeypatch.setattr(session, "FIXTURES_DIR", tmp_path)
+    monkeypatch.setattr(employee_repository, "EMPLOYEES_PATH", tmp_path / "employees.csv")
     path = tmp_path / "employees.csv"
     path.write_text(
         "employee_id,role,name\ndemo-a,employee,Fictional A\ndemo-hr,hr,Fictional HR\n",
@@ -32,7 +33,7 @@ def test_unknown_employee_is_rejected(employee_file):
 
 @pytest.mark.parametrize("employee_id", [None, 1, "", "   "])
 def test_invalid_id_is_rejected_before_file_access(monkeypatch, tmp_path, employee_id):
-    monkeypatch.setattr(session, "FIXTURES_DIR", tmp_path)
+    monkeypatch.setattr(employee_repository, "EMPLOYEES_PATH", tmp_path / "employees.csv")
     with pytest.raises(session.DemoSessionError, match="nonblank employee ID string"):
         session.load_demo_user(employee_id)
 

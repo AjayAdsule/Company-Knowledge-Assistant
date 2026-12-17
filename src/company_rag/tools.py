@@ -1,14 +1,9 @@
 from langchain_core.tools import BaseTool, tool
-from pydantic import BaseModel, ConfigDict
 
-from company_rag.authorization import AuthorizationError, UserContext
-from company_rag.leave_balances import get_leave_balance
-
-
-class MyLeaveBalanceInput(BaseModel):
-    """No model-supplied arguments are accepted for an own-balance lookup."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+from company_rag.authorization import AuthorizationError
+from company_rag.models.tools import MyLeaveBalanceInput as MyLeaveBalanceInput
+from company_rag.models.user import UserContext
+from company_rag.services.leave_service import get_leave_balance
 
 
 def create_leave_balance_tool(user: UserContext) -> BaseTool:

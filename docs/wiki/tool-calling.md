@@ -10,9 +10,10 @@ Policy PDFs describe entitlements but cannot provide an employee current remaini
 
 ## Source and responsibility
 
-`src/company_rag/tools.py; tool_preview.py; tool_execution.py; tool_answer.py`
+Pydantic contract definitions now live in [models/](models.md). Original modules
+retain compatibility imports.
 
-Current source paths are authoritative; the layered folders are only scaffolded.
+`src/company_rag/tools.py; tool_preview.py; tool_execution.py; tool_answer.py`
 
 ## Flow
 

@@ -10,9 +10,10 @@ A question saying I am HR must not grant access to another employee record.
 
 ## Source and responsibility
 
-`src/company_rag/authorization.py: UserContext/authorize_leave_read; session.py: load_demo_user; leave_balances.py: get_leave_balance`
+Pydantic contract definitions now live in [models/](models.md). Original modules
+retain compatibility imports.
 
-Current source paths are authoritative; the layered folders are only scaffolded.
+`src/company_rag/authorization.py: UserContext/authorize_leave_read; services/leave_service.py: load_demo_user/get_leave_balance; repositories/employee_repository.py: find_records`
 
 ## Flow
 

@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage
 
 from company_rag import leave_balances, session, tool_execution, tool_preview
 from company_rag.authorization import AuthorizationError, UserContext
+from company_rag.repositories import employee_repository
 
 
 @pytest.fixture(autouse=True)
@@ -33,8 +34,7 @@ def dependencies(monkeypatch, tmp_path):
         "demo-hr,hr,20,10,Fictional HR\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(leave_balances, "EMPLOYEES_PATH", path)
-    monkeypatch.setattr(session, "FIXTURES_DIR", tmp_path)
+    monkeypatch.setattr(employee_repository, "EMPLOYEES_PATH", path)
     model = Mock()
     model.bind_tools.return_value.invoke.return_value = AIMessage(
         content="Do not display raw model content",
@@ -95,7 +95,7 @@ def test_rejected_model_proposal_never_opens_balance_file(dependencies, monkeypa
         content="", tool_calls=[{"name": name, "args": args, "id": "call"}]
     )
     path = Mock()
-    monkeypatch.setattr(leave_balances, "EMPLOYEES_PATH", path)
+    monkeypatch.setattr(employee_repository, "EMPLOYEES_PATH", path)
     with pytest.raises(tool_preview.ToolPreviewError):
         tool_execution.run_leave_tool(
             "A question", UserContext(employee_id="demo-a", role="employee")

@@ -4,25 +4,16 @@ import argparse
 import sys
 
 from langchain_core.messages import HumanMessage, ToolMessage
-from pydantic import ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 
-from company_rag.authorization import AuthorizationError, UserContext
-from company_rag.leave_balances import LeaveBalance, LeaveBalanceError
+from company_rag.authorization import AuthorizationError
 from company_rag.llm_logging import invoke_model, logger, safe_error_details
-from company_rag.session import DemoSessionError, load_demo_user
+from company_rag.models.leave import LeaveBalance
+from company_rag.models.leave import LeaveToolAnswer as LeaveToolAnswer
+from company_rag.models.user import UserContext
+from company_rag.services.leave_service import DemoSessionError, LeaveBalanceError, load_demo_user
 from company_rag.tool_execution import ToolExecutionError, execute_leave_tool_calls
 from company_rag.tool_preview import ToolPreviewError, select_leave_tool
-
-
-class LeaveToolAnswer(LeaveBalance):
-    """Structured final answer: typed balances, provenance and a concise sentence."""
-
-    model_config = ConfigDict(
-        strict=True, extra="forbid", hide_input_in_errors=True, str_strip_whitespace=True
-    )
-    answer: str = Field(
-        min_length=1, description="The required sentence using the tool's balances."
-    )
 
 
 class ToolAnswerError(RuntimeError):

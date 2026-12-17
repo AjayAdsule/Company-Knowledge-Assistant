@@ -8,9 +8,10 @@ import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import ValidationError
 
-from company_rag import leave_balances, session, tool_answer, tool_preview
+from company_rag import leave_balances, tool_answer, tool_preview
 from company_rag.authorization import UserContext
 from company_rag.leave_balances import LeaveBalance
+from company_rag.repositories import employee_repository
 
 
 @pytest.fixture(autouse=True)
@@ -34,8 +35,7 @@ def dependencies(monkeypatch, tmp_path):
         "demo-b,employee,12,6,Other Name,other-salary\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(leave_balances, "EMPLOYEES_PATH", path)
-    monkeypatch.setattr(session, "FIXTURES_DIR", tmp_path)
+    monkeypatch.setattr(employee_repository, "EMPLOYEES_PATH", path)
     model = Mock()
     original_response = AIMessage(
         content="Unvalidated selection prose must not be displayed",
