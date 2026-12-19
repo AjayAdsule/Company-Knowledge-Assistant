@@ -1,6 +1,6 @@
 # Project progress tracker
 
-> Single local source of current task status. Reviewed 2026-12-17.
+> Single local source of current task status. Reviewed 2026-12-19.
 
 [Wiki home](README.md) · [Architecture](architecture.md) · [Notion tracker](https://app.notion.com/p/434afd1cf09b81edb06dec25318a95ac)
 
@@ -13,8 +13,9 @@ A1–A2, A3a–A3b, and A4 storage/authentication slices are implemented.
 The user explicitly authorized PostgreSQL accounts, registration/login and JWT
 verification, superseding the earlier SQL deferral for this account scope only.
 Docker PostgreSQL and the auth/document-owner flow are verified locally.
-A5a Redis/Compose and BullMQ connection verification are complete. Next is A5b: upload enqueue handoff. BullMQ, workers and upload
-end-to-end indexing acceptance remain open. Google sign-in is a future requirement.
+A5a is verified. A5b upload enqueue/recovery and A5c worker code are now written,
+but their acceptance is unverified. The worker has not been started in this session.
+Next implementation checkpoint is A6, authorized job status, in small slices. Google sign-in is a future requirement.
 
 Documentation is organized into application flows, component guides and
 reference evidence. This file remains the only active roadmap.
@@ -24,15 +25,19 @@ reference evidence. This file remains the only active roadmap.
 Implement one small, reviewable checkpoint per session/request, not the entire
 pipeline in one section. First explain the concept, the problem it solves, where
 it fits, its inputs/outputs and one concrete example. Then implement that slice,
-run its relevant checks and explain the result before proceeding to the next
+explain the result before proceeding to the next
 checkpoint with the user. Do not automatically implement all A/B tasks at once.
-Preserve the paused learning exercise. No commit/push unless requested.
+The user now asks that “what is next” trigger a brief explanation and implementation
+of the next small slice. Tests are deferred until the task is complete, at the user’s
+request. This pause explicitly authorizes task/handoff updates and purpose-grouped
+commits. Preserve the paused learning exercise. No push was requested.
 
 The immediate destination is **PDF upload → durable storage → BullMQ/Redis →
 separate worker → load/chunk/embed → Qdrant → job status**.
 
 See [single-document ingestion](components/indexing.md) for the completed prerequisite.
-Continue with A5b when requested.
+Resume with A6 job-status contracts and ownership design. Keep A5b/A5c acceptance
+open until deferred verification runs. See the latest session record below.
 
 ## Completed and evidenced work
 
@@ -102,7 +107,7 @@ claim later phases are complete because helper functions exist.
   chunk → embed → Qdrant → completed status → relevant retrieval, plus regression
   tests. Mock external calls in unit tests; record actual integration evidence.
 
-FastAPI, Uvicorn, SQLAlchemy, psycopg, Alembic, pwdlib/Argon2 and PyJWT are installed. BullMQ is planned for A5. Do not add an unrelated query queue, UI, autonomous agents or cloud
+FastAPI, Uvicorn, SQLAlchemy, psycopg, Alembic, pwdlib/Argon2 and PyJWT are installed. BullMQ is installed and producer/worker code is written; acceptance remains open. Do not add an unrelated query queue, UI, autonomous agents or cloud
 deployment as part of upload ingestion.
 
 ## After A7 — advanced retrieval, one strategy at a time
@@ -281,3 +286,55 @@ ID, return document/job IDs with 202 only after successful enqueue, and handle
 enqueue failure. A5b is explained, not implemented. Worker follows in A5c.
 Password minimum is 8 characters; maximum remains 128. Latest checks: 315 offline
 tests, sync and lint pass; known weather formatting failure remains unchanged.
+
+## A5b payload schema slice — 2026-12-19
+
+Added IngestionJobPayload in schemas/job.py with a required UUID document_id
+and forbidden extra fields. JSON-mode serialization produces a string ID for
+BullMQ. Validation checks the ID format only; storage lookup and ownership
+remain separate responsibilities. No producer, upload enqueue or worker is wired
+yet. Next slice is the producer function returning a job ID.
+
+Verification: uv sync and Ruff lint passed; 326 offline tests passed, including
+11 payload checks for JSON round trip, missing/invalid IDs and extra fields.
+Full formatting fails only on the unchanged paused weather exercise. No live
+services or model calls were needed. A5b acceptance remains open. This small
+schema slice has not been mirrored to Notion.
+
+
+## Pause / resume — 2026-12-19
+
+A5b and A5c code is written, with acceptance still unchecked. The upload route
+returns 202 after enqueue confirmation. A timeout or queue error returns safe 503
+with the saved document ID and retains file/ownership. Owner-only
+POST /documents/{document_id}/enqueue recovers submission with job ID
+index-{document_id}. Jobs are retained on completion/failure to prevent duplicate
+submission while they exist. Recovery returns submitted and does not restart a
+failed worker job. Removing a job removes this deduplication protection.
+
+The worker command is uv run company-rag worker. It validates payloads and uses
+asyncio.to_thread for PDF indexing, concurrency 1, one processing attempt, one
+allowed stalled-job recovery, and graceful SIGINT/SIGTERM shutdown. The API and
+worker must share local upload storage. No worker startup or live indexing was
+performed. Shutdown has no forced deadline. Retention cleanup remains open.
+
+Renamed ingestion_service.py to pdf_indexing_service.py and clarified its names
+(PdfIndexingService, PdfIndexingResult, index_policy_pdf, index_uploaded_pdf,
+open_pdf_indexer). Shared PDF processing writes uploads to uploaded_documents;
+existing policy search remains confined to company_policies. Owner-authorized
+upload retrieval is still required for A7. Each standalone indexing call creates
+a fresh service and loads its embedding model when needed.
+
+Latest executed checks were at the early producer slice: 336 offline tests passed,
+sync and lint passed. Full formatting flagged only the unchanged weather exercise.
+Those results predate upload wiring, deterministic IDs, recovery, worker and naming
+changes. No new tests/check suites were run after the user deferred testing.
+The producer test still expects job ID 42 and old options, so it must be updated
+before verification. Upload/recovery/worker behavior needs additional coverage.
+Do not report the current tree as passing.
+
+Next implementation is A6, beginning with job-status schemas and ownership checks.
+Later verification must cover queue recovery/concurrency, invalid jobs, worker
+shutdown, repeat indexing, collection separation and the full upload flow. Keep
+A5 and A7 incomplete until evidence exists. Notion has not been updated for this
+session. Older evidence sections and some guides retain historical names/status.

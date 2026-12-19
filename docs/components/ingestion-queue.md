@@ -1,10 +1,14 @@
-# Redis and BullMQ connection
+# Redis and BullMQ ingestion
+
+> Updated 2026-12-19. A5a connectivity is verified. Producer and worker code
+> are implemented with runtime acceptance pending. Earlier diagnostic evidence
+> below does not verify the newest upload flow.
 
 ## Summary and purpose
 
 A5a provisions Redis and a reusable asynchronous BullMQ connection. A producer
-adds a job, Redis holds it, and a worker will later consume it. For example, an
-upload producer will eventually submit an internal document ID for indexing.
+adds a job, Redis holds it, and a separate worker consumes it when started. For example, the
+upload producer submits an internal document ID for indexing.
 The current checkpoint proves queue connectivity with a harmless test job.
 
 ## Source and flow
@@ -19,6 +23,22 @@ CLI → queue service → BullMQ producer → Redis → read job and waiting sta
 remove that job → close connection. No worker or model calls are involved.
 
 ## Settings and example
+
+The first A5b slice adds `schemas/job.py:IngestionJobPayload`. It requires a
+UUID `document_id` and rejects additional fields. The producer serializes it for BullMQ, and the worker validates received data.
+
+```python
+from company_rag.schemas.job import IngestionJobPayload
+
+payload = IngestionJobPayload(document_id="9e2a6fe3-4331-4a7c-a86f-e364cf514480")
+data = payload.model_dump(mode="json")
+# {"document_id": "9e2a6fe3-4331-4a7c-a86f-e364cf514480"}
+received = IngestionJobPayload.model_validate(data)
+```
+
+The UUID type checks format. It does not establish file existence or ownership.
+The producer uses index-{document_id} as the job ID. This schema itself has no
+settings or network calls.
 
 REDIS_URL defaults to redis://127.0.0.1:6379/0; INGESTION_QUEUE_NAME defaults to
 document-ingestion. QUEUE_OPERATION_TIMEOUT_SECONDS defaults to 5 (maximum 60),
@@ -45,9 +65,19 @@ Queue metadata/event keys may remain after removing the job. No broad queue purg
 or database flush is performed. AOF uses Redis's default every-second fsync, so
 this is not a zero-loss durability guarantee. Preserve redis_data when stopping.
 
-Uploads still return 201 stored. A5b will enqueue document IDs after saving, and
-A5c will add the separate worker and explicit retry/backoff policy. This diagnostic
-does not prove ingestion, worker execution, job-status authorization or restart recovery.
+Uploads return 202 after enqueue confirmation. Queue errors retain the upload
+and return safe 503 with its document ID. POST /documents/{id}/enqueue checks
+ownership and file existence before resubmitting the same job ID. It confirms
+submission, without restarting a failed job. Completed/failed jobs are retained;
+removing them permits a new submission with the same ID.
+
+Run `uv run company-rag worker` to start the separate worker. It processes one
+job at a time with one processing attempt and one allowed stalled-job recovery.
+SIGINT/SIGTERM waits for active indexing. The worker calls
+services/pdf_indexing_service.py:index_uploaded_pdf in a thread. Uploaded vectors
+are stored in uploaded_documents, outside existing policy search. No authorized
+upload retrieval or job-status endpoint is implemented yet. The worker has not
+been started for verification. Tests are deferred at the user's request.
 
 ## Verification and dependencies
 

@@ -8,9 +8,15 @@ retrieval techniques from [this GitHub repository](https://github.com/piyushgarg
 
 **Teach and implement one small step at a time:**
 
-Explain it → implement it → test it → walk through the result → review with me
+Explain it → implement it → walk through the result → review with me
 before moving to the next step. Do not implement this whole file in one session.
 Complete routine work within the agreed step without repeatedly asking permission.
+When the user asks what is next, briefly explain and implement the next small slice.
+The user deferred test runs until the task is complete. Keep acceptance unverified
+until checks are actually run. This pause authorizes task/handoff updates and
+commits grouped by purpose, without pushing. See progress.md for current status.
+Use services/pdf_indexing_service.py and its explicit index_policy_pdf and
+index_uploaded_pdf names when continuing.
 
 Read [AGENTS.md](AGENTS.md), [progress](docs/progress.md),
 [handoff](docs/project-handoff.md) and [architecture](docs/architecture.md) first.
@@ -41,7 +47,7 @@ Job becomes completed or failed
 
 ### Step 1: create the PDF upload route
 
-Create `POST /documents` using FastAPI. Receive one PDF, validate it and save it
+Use the implemented `POST /upload-document` route in FastAPI. Receive one PDF, validate it and save it
 in durable storage with a server-generated document ID and safe path.
 
 **Check:** upload a valid PDF and verify the saved document. Reject invalid,
@@ -215,9 +221,9 @@ the advanced functions to the actual answer flow.
   weather exercise. Do not commit/push unless requested. Never log prompts,
   credentials, balances or raw errors.
 - Mock external APIs in unit tests. Separate live integration evidence from
-  offline tests. Run `uv sync`, `uv run pytest`, `uv run ruff check .` and
+  offline tests. When deferred verification resumes, run `uv sync`, `uv run pytest`, `uv run ruff check .` and
   `uv run ruff format --check .`; report real failures, including the known
   formatting failure in `scripts/learning/tool_calling_exercise.py` without changing it.
 - At the end of each agreed step, explain what changed, how to use it and what
-  passed/failed. Update progress.md and the short handoff; mirror milestone changes
+  passed/failed. Update progress.md and the short handoff at agreed documentation checkpoints; mirror milestone changes
   in the linked Notion tracker. Mark acceptance complete only with evidence.
