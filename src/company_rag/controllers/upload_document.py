@@ -1,13 +1,20 @@
+from uuid import UUID
+
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
-from starlette.concurrency import run_in_threadpool
 
 from company_rag.controllers.auth import CurrentUser, Db
 from company_rag.repositories import document_repository
-from company_rag.schemas.document import UploadDocumentResponse
+from company_rag.schemas.document import (
+    DocumentEnqueueResponse,
+    QueuedDocumentResponse,
+    UploadDocumentResponse,
+)
 from company_rag.services.document_service import (
+    UploadEnqueueError,
     UploadValidationError,
     owned_metadata,
-    store_owned_pdf,
+    retry_document_enqueue,
+    upload_and_enqueue_pdf,
 )
 
 router = APIRouter()
@@ -15,19 +22,30 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 UPLOAD_FILE = File(...)
 
 
+def enqueue_http_error(exc: UploadEnqueueError) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={
+            "message": str(exc),
+            "document_id": exc.document_id,
+            "status": "enqueue_unconfirmed",
+        },
+    )
+
+
 @router.post(
     "/upload-document",
-    response_model=UploadDocumentResponse,
-    status_code=status.HTTP_201_CREATED,
+    response_model=QueuedDocumentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 async def upload_document(
     user: CurrentUser, db: Db, file: UploadFile = UPLOAD_FILE
-) -> UploadDocumentResponse:
+) -> QueuedDocumentResponse:
     content = await file.read(MAX_UPLOAD_BYTES + 1)
     try:
-        metadata = await run_in_threadpool(
-            store_owned_pdf, db, user.id, file.filename, file.content_type, content
-        )
+        response = await upload_and_enqueue_pdf(db, user.id, file.filename, file.content_type, content)
+    except UploadEnqueueError as exc:
+        raise enqueue_http_error(exc) from None
     except UploadValidationError as exc:
         message = str(exc)
         code = (
@@ -41,7 +59,22 @@ async def upload_document(
     finally:
         await file.close()
 
-    return UploadDocumentResponse.model_validate(metadata)
+    return response
+
+
+@router.post(
+    "/documents/{document_id}/enqueue",
+    response_model=DocumentEnqueueResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def retry_enqueue(document_id: UUID, user: CurrentUser, db: Db) -> DocumentEnqueueResponse:
+    """Call this route when we get 503 while uploading file and our redis return this status"""
+    try:
+        return await retry_document_enqueue(db, user.id, str(document_id))
+    except document_repository.DocumentError:
+        raise HTTPException(404, "Document was not found.") from None
+    except UploadEnqueueError as exc:
+        raise enqueue_http_error(exc) from None
 
 
 @router.get("/documents/{document_id}", response_model=UploadDocumentResponse)

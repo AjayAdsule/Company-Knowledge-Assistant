@@ -1,10 +1,47 @@
-"""Bounded local queue diagnostic; never submits an indexing job."""
+"""Submit ingestion jobs and run a separate queue connection diagnostic."""
 
 import asyncio
 from uuid import uuid4
 
 from company_rag.core.config import QueueSettings
 from company_rag.integrations.ingestion_queue import open_queue
+from company_rag.schemas.job import IngestionJobPayload
+
+
+class EnqueueError(RuntimeError):
+    """Enqueue was not confirmed; a job may exist after a timeout or close failure."""
+
+
+async def enqueue_document(
+    payload: IngestionJobPayload, settings: QueueSettings | None = None
+) -> str:
+    """Queue a stored document and return its job ID after closing the connection.
+
+    The caller must establish storage and ownership first. Failures do not prove
+    that Redis rejected the job, so callers must retain the document for recovery.
+    """
+    settings = settings or QueueSettings()
+    data = payload.model_dump(mode="json")
+    try:
+        async with open_queue(settings) as queue:
+            async with asyncio.timeout(settings.queue_operation_timeout_seconds):
+                expected_job_id = f"index-{payload.document_id}"
+                job = await queue.add(
+                    "index-document",
+                    data,
+                    {
+                        "jobId": expected_job_id,
+                        "attempts": 1,
+                        "removeOnComplete": False,
+                        "removeOnFail": False,
+                    },
+                )
+                job_id = job.id
+                if job_id != expected_job_id:
+                    raise ValueError("Queue returned an unexpected job ID.")
+    except Exception:
+        raise EnqueueError("Document enqueue could not be confirmed.") from None
+    return job_id
 
 
 async def check_queue(settings: QueueSettings | None = None) -> str:

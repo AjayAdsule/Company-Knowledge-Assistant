@@ -1,13 +1,25 @@
+import asyncio
 from io import BytesIO
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from company_rag.repositories import document_repository
+from company_rag.schemas.document import DocumentEnqueueResponse, QueuedDocumentResponse
+from company_rag.schemas.job import IngestionJobPayload
+from company_rag.services.queue_service import EnqueueError, enqueue_document
 
 
 class UploadValidationError(ValueError):
     """The upload is not an acceptable searchable PDF."""
+
+
+class UploadEnqueueError(RuntimeError):
+    """The upload is stored but queue submission could not be confirmed."""
+
+    def __init__(self, document_id: str):
+        super().__init__("Document saved, but enqueue could not be confirmed.")
+        self.document_id = document_id
 
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -16,6 +28,7 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 def store_pdf(
     filename: str | None, content_type: str | None, content: bytes
 ) -> dict[str, str | int]:
+    """Extract Metadata from file """
     if content_type != "application/pdf":
         raise UploadValidationError("Upload must use application/pdf.")
     if not content:
@@ -54,6 +67,37 @@ def store_owned_pdf(
         document_repository.resolve_upload(str(metadata["document_id"])).unlink(missing_ok=True)
         raise
     return metadata
+
+
+async def upload_and_enqueue_pdf(
+    db, owner_id: str, filename: str | None, content_type: str | None, content: bytes
+) -> QueuedDocumentResponse:
+    """Save the file and ownership before submitting its ID for indexing."""
+    metadata = await asyncio.to_thread(
+        store_owned_pdf, db, owner_id, filename, content_type, content
+    )
+    document_id = str(metadata["document_id"])
+    payload = IngestionJobPayload(document_id=document_id)
+    try:
+        job_id = await enqueue_document(payload)
+    except EnqueueError:
+        # Redis may already hold the job. Preserve its file and ownership record.
+        raise UploadEnqueueError(document_id) from None
+    return QueuedDocumentResponse.model_validate({**metadata, "status": "queued", "job_id": job_id})
+
+
+async def retry_document_enqueue(db, owner_id: str, document_id: str) -> DocumentEnqueueResponse:
+    """Recover submission of an owned upload, reusing any retained indexing job.
+
+    This does not restart a failed or completed worker job.
+    """
+    await asyncio.to_thread(owned_metadata, db, owner_id, document_id)
+    payload = IngestionJobPayload(document_id=document_id)
+    try:
+        job_id = await enqueue_document(payload)
+    except EnqueueError:
+        raise UploadEnqueueError(document_id) from None
+    return DocumentEnqueueResponse(document_id=document_id, job_id=job_id)
 
 
 def owned_metadata(db, owner_id: str, document_id: str):
