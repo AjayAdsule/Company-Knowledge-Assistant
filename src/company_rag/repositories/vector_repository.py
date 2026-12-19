@@ -8,6 +8,7 @@ from langchain_core.documents import Document
 from qdrant_client import QdrantClient, models
 
 COLLECTION_NAME = "company_policies"
+UPLOAD_COLLECTION_NAME = "uploaded_documents"
 
 
 @contextmanager
@@ -19,18 +20,23 @@ def connection() -> Iterator[QdrantClient]:
         client.close()
 
 
-def ensure_collection(client: QdrantClient) -> bool:
-    if client.collection_exists(COLLECTION_NAME):
+def ensure_collection(client: QdrantClient, collection_name: str = COLLECTION_NAME) -> bool:
+    if client.collection_exists(collection_name):
         return False
     client.create_collection(
-        collection_name=COLLECTION_NAME,
+        collection_name=collection_name,
         vectors_config=models.VectorParams(size=384, distance=models.Distance.COSINE),
     )
     return True
 
 
 def upsert_chunks(
-    client: QdrantClient, source: str, chunks: Sequence[Document], vectors: list[list[float]]
+    client: QdrantClient,
+    source: str,
+    chunks: Sequence[Document],
+    vectors: list[list[float]],
+    *,
+    collection_name: str = COLLECTION_NAME,
 ) -> None:
     points = []
     for index, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True)):
@@ -48,7 +54,7 @@ def upsert_chunks(
                 },
             )
         )
-    client.upsert(collection_name=COLLECTION_NAME, points=points, wait=True)
+    client.upsert(collection_name=collection_name, points=points, wait=True)
 
 
 def count_points(client: QdrantClient) -> int:

@@ -18,7 +18,7 @@ from company_rag.llm.provider import build_model
 from company_rag.repositories.document_repository import DocumentError, list_policy_ids
 from company_rag.repositories.vector_repository import COLLECTION_NAME
 from company_rag.services import leave_service, policy_service, queue_service, retrieval_service
-from company_rag.services.ingestion_service import EmptyDocumentError, open_ingestion
+from company_rag.services.pdf_indexing_service import EmptyDocumentError, open_pdf_indexer
 
 
 def smoke() -> int:
@@ -57,23 +57,26 @@ def index_policies(document_id: str | None = None) -> None:
     if not ids:
         print("No PDFs found in data/policies")
         return
-    with open_ingestion() as service:
+    with open_pdf_indexer() as service:
         first = True
         for source in ids:
             try:
-                result = service.ingest_document(source)
+                result = service.index_policy_pdf(source)
             except EmptyDocumentError:
                 if document_id is not None:
                     raise
                 print(f"Skipped: {source} (no text chunks)")
                 continue
             if first:
-                status = "Created" if service.collection_created else "Already exists"
+                status = "Created" if service.policy_collection_created else "Already exists"
                 print(f"{status}: {COLLECTION_NAME}")
                 first = False
-            print(f"Indexed: {result.source} | Pages: {result.pages} | Chunks: {result.chunks}")
+            print(
+                f"Indexed: {result.document_id} | Pages: {result.text_page_count} "
+                f"| Chunks: {result.chunk_count}"
+            )
         if not first:
-            print(f"Collection: {COLLECTION_NAME} | Total points: {service.count_points()}")
+            print(f"Collection: {COLLECTION_NAME} | Total points: {service.count_policy_vectors()}")
 
 
 def policy_command(command: str) -> None:
@@ -138,6 +141,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("smoke", help="Make one live model connectivity check")
     commands.add_parser("queue-check", help="Verify Redis/BullMQ with a temporary diagnostic job")
+    commands.add_parser("worker", help="Listen for uploaded PDF jobs and index them in Qdrant")
     index = commands.add_parser("index", help="Index one PDF or all local policies")
     index.add_argument("--document", help="Policy ID, e.g. policies/leave_policy.pdf")
     commands.add_parser("ask", help="Ask a policy question with checked citations")
@@ -163,6 +167,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "queue-check":
             print(asyncio.run(queue_service.check_queue()))
+        elif args.command == "worker":
+            from company_rag.workers.indexing_worker import run_indexing_worker
+
+            asyncio.run(run_indexing_worker())
         elif args.command == "index":
             index_policies(args.document)
         elif args.command in {"ask", "prompt", "retrieve"}:
@@ -193,6 +201,8 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:
         if args.command == "queue-check":
             message = "Queue check failed. Check local Redis and queue settings."
+        elif args.command == "worker":
+            message = "Indexing worker failed. Check Redis, Qdrant and embedding settings."
         elif args.command == "index":
             message = "Indexing failed. Check PDF access, embeddings and local Qdrant."
         elif args.command in {"ask", "prompt", "retrieve"}:

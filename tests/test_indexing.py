@@ -8,7 +8,7 @@ from langchain_core.documents import Document
 
 from company_rag import cli
 from company_rag.repositories import document_repository, vector_repository
-from company_rag.services import ingestion_service
+from company_rag.services import pdf_indexing_service
 
 
 def test_indexes_each_pdf_and_reuses_ids_on_repeat(monkeypatch, tmp_path):
@@ -24,12 +24,12 @@ def test_indexes_each_pdf_and_reuses_ids_on_repeat(monkeypatch, tmp_path):
         return [Document(page_content="Synthetic shared text", metadata={"page": 0})]
 
     loader = Mock(side_effect=load)
-    monkeypatch.setattr(ingestion_service, "load_pdf", loader)
-    monkeypatch.setattr(ingestion_service, "split_chunks", lambda documents: documents)
+    monkeypatch.setattr(pdf_indexing_service, "load_pdf", loader)
+    monkeypatch.setattr(pdf_indexing_service, "split_chunks", lambda documents: documents)
     model = Mock()
     model.embed_documents.return_value = [[0.1] * 384]
     factory = Mock(return_value=model)
-    monkeypatch.setattr(ingestion_service, "create_embeddings", factory)
+    monkeypatch.setattr(pdf_indexing_service, "create_embeddings", factory)
 
     stored = {}
     client = Mock()
@@ -75,8 +75,8 @@ def test_closes_client_if_loading_fails(monkeypatch, tmp_path):
     policies.mkdir(parents=True)
     (policies / "broken.pdf").write_bytes(b"stub")
     monkeypatch.setattr(document_repository, "DATA_DIR", tmp_path / "data")
-    monkeypatch.setattr(ingestion_service, "create_embeddings", Mock())
-    monkeypatch.setattr(ingestion_service, "load_pdf", Mock(side_effect=ValueError("Invalid PDF")))
+    monkeypatch.setattr(pdf_indexing_service, "create_embeddings", Mock())
+    monkeypatch.setattr(pdf_indexing_service, "load_pdf", Mock(side_effect=ValueError("Invalid PDF")))
     client = Mock()
     monkeypatch.setattr(vector_repository, "QdrantClient", Mock(return_value=client))
 

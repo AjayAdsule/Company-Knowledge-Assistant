@@ -9,7 +9,7 @@ from qdrant_client import QdrantClient
 
 from company_rag import cli
 from company_rag.repositories import document_repository, vector_repository
-from company_rag.services import ingestion_service as service
+from company_rag.services import pdf_indexing_service as service
 
 
 def write_pdf(path, text=None):
@@ -58,16 +58,16 @@ def test_single_document_then_repeat_and_batch(policies, monkeypatch, capsys):
 
     with monkeypatch.context() as context:
         context.setattr(cli, "list_policy_ids", Mock(side_effect=AssertionError("batch scan")))
-        result = service.ingest_document("policies/one.pdf")
-        assert result.pages == 1
+        result = service.index_policy_pdf("policies/one.pdf")
+        assert result.text_page_count == 1
         first = stored()
-        assert len(first) == result.chunks > 1
+        assert len(first) == result.chunk_count > 1
         assert {payload["page"] for payload in first.values()} == {1}
         assert {payload["source"] for payload in first.values()} == {"policies/one.pdf"}
         assert cli.main(["index", "--document", "policies/one.pdf"]) == 0
         assert "Indexed: policies/one.pdf" in capsys.readouterr().out
         assert stored() == first
-        service.ingest_document("policies/two.pdf")
+        service.index_policy_pdf("policies/two.pdf")
         both = stored()
         assert len(both) == 2 * len(first)
         assert {v["source"] for v in both.values()} == {"policies/one.pdf", "policies/two.pdf"}
