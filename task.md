@@ -12,14 +12,15 @@ Explain it → implement it → walk through the result → review with me
 before moving to the next step. Do not implement this whole file in one session.
 Complete routine work within the agreed step without repeatedly asking permission.
 When the user asks what is next, briefly explain and implement the next small slice.
-The user deferred test runs until the task is complete. Keep acceptance unverified
-until checks are actually run. This pause authorizes task/handoff updates and
-commits grouped by purpose, without pushing. See progress.md for current status.
+At the end of each agreed slice, update task.md and docs/progress.md, run all
+checks required by AGENTS.md, record actual results, then make local commits
+grouped by task/purpose without pushing. Keep acceptance unverified until the
+relevant checks actually pass. See progress.md for current status.
 Use services/pdf_indexing_service.py and its explicit index_policy_pdf and
 index_uploaded_pdf names when continuing.
 
-Read [AGENTS.md](AGENTS.md), [progress](docs/progress.md),
-[handoff](docs/project-handoff.md) and [architecture](docs/architecture.md) first.
+Read [AGENTS.md](AGENTS.md) and [progress](docs/progress.md) at session startup.
+Read [architecture](docs/architecture.md) before structural/API work.
 This file explains the flow; progress.md remains the only completion tracker.
 Use the existing layered design and shared services. Reuse and move working code
 where needed; do not rewrite the indexing pipeline or turn the learning flow
@@ -218,12 +219,12 @@ the advanced functions to the actual answer flow.
 - No query queue, UI, cloud deployment, SQL expansion, CrossEncoder or LangGraph
   implementation as part of these steps. Queue retries are ingestion retries.
 - Preserve unrelated work, secrets, private PDFs, employee fixtures and the paused
-  weather exercise. Do not commit/push unless requested. Never log prompts,
-  credentials, balances or raw errors.
+  weather exercise. Commit completed work by task/purpose under AGENTS.md; do not
+  push unless requested. Never log prompts, credentials, balances or raw errors.
 - Mock external APIs in unit tests. Separate live integration evidence from
-  offline tests. When deferred verification resumes, run `uv sync`, `uv run pytest`, `uv run ruff check .` and
+  offline tests. At task completion, run `uv sync`, `uv run pytest`, `uv run ruff check .` and
   `uv run ruff format --check .`; report real failures, including the known
   formatting failure in `scripts/learning/tool_calling_exercise.py` without changing it.
 - At the end of each agreed step, explain what changed, how to use it and what
-  passed/failed. Update progress.md and the short handoff at agreed documentation checkpoints; mirror milestone changes
+  passed/failed. Update docs/progress.md and task.md at each task completion; mirror milestone changes
   in the linked Notion tracker. Mark acceptance complete only with evidence.
