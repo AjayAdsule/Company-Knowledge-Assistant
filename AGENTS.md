@@ -51,3 +51,7 @@ employee tools. Learn and implement one agreed task at a time.
 - Record actual failures and keep unverified acceptance open.
 - Do not create a Git commit until the user explicitly asks. When asked, review
   the diff and commit separately by task/purpose. Do not push unless requested.
+- Before committing, read each changed file's diff and relevant task context to
+  understand why it changed. Group related code, tests and documentation in
+  separate commits by purpose; do not bundle unrelated work into one commit or
+  make one commit per file mechanically. Use messages that explain each group.
