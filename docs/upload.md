@@ -40,5 +40,6 @@ retrieval for answers remains A7 work.
 
 If Redis cannot confirm submission, the API returns 503 with the saved document
 ID. The owner can retry submission with `POST /documents/{document_id}/enqueue`.
-This does not restart a job that already failed or completed. Job/file retention
-and cleanup are still open; see [progress](progress.md).
+It returns an existing waiting/running job ID without adding a second job.
+A completed or failed job returns 409 instead of silently appearing resubmitted.
+Job/file retention and cleanup are still open; see [progress](progress.md).

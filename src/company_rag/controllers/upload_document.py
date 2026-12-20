@@ -10,6 +10,7 @@ from company_rag.schemas.document import (
     UploadDocumentResponse,
 )
 from company_rag.services.document_service import (
+    JobAlreadyFinishedError,
     UploadEnqueueError,
     UploadValidationError,
     owned_metadata,
@@ -43,7 +44,9 @@ async def upload_document(
 ) -> QueuedDocumentResponse:
     content = await file.read(MAX_UPLOAD_BYTES + 1)
     try:
-        response = await upload_and_enqueue_pdf(db, user.id, file.filename, file.content_type, content)
+        response = await upload_and_enqueue_pdf(
+            db, user.id, file.filename, file.content_type, content
+        )
     except UploadEnqueueError as exc:
         raise enqueue_http_error(exc) from None
     except UploadValidationError as exc:
@@ -68,11 +71,13 @@ async def upload_document(
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def retry_enqueue(document_id: UUID, user: CurrentUser, db: Db) -> DocumentEnqueueResponse:
-    """Call this route when we get 503 while uploading file and our redis return this status"""
+    """Recover an owned upload after queue submission could not be confirmed."""
     try:
         return await retry_document_enqueue(db, user.id, str(document_id))
     except document_repository.DocumentError:
         raise HTTPException(404, "Document was not found.") from None
+    except JobAlreadyFinishedError:
+        raise HTTPException(409, "Indexing job already finished. Check its status.") from None
     except UploadEnqueueError as exc:
         raise enqueue_http_error(exc) from None
 

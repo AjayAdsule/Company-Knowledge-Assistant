@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import jwt
 import pytest
@@ -151,6 +152,89 @@ def test_upload_owner_and_other_user(auth_client, monkeypatch):
     assert client.get(path, headers=bob).status_code == 404
     assert client.get(path).status_code == 401
     assert client.get("/documents/../../etc/passwd", headers=alice).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("state", "expected_status", "enqueue_calls"),
+    [
+        (None, 202, 1),
+        ("waiting", 202, 0),
+        ("active", 202, 0),
+        ("completed", 409, 0),
+        ("failed", 409, 0),
+        ("unknown", 503, 0),
+    ],
+)
+def test_recovery_checks_existing_job(
+    auth_client, monkeypatch, state, expected_status, enqueue_calls
+):
+    from company_rag.repositories import document_repository, user_repository
+
+    client, _, engine = auth_client
+    alice = register_login(client)
+    owner_id = client.get("/auth/me", headers=alice).json()["id"]
+    document_id, _ = document_repository.save_upload(b"stored PDF")
+    with Session(engine) as db:
+        user_repository.record_upload(db, document_id, owner_id)
+    job_id = f"index-{document_id}"
+    stored = None if state is None else ({"document_id": document_id}, state)
+    read_job = AsyncMock(return_value=stored)
+    enqueue = AsyncMock(return_value=job_id)
+    monkeypatch.setattr(document_service, "find_job_state", read_job)
+    monkeypatch.setattr(document_service, "enqueue_document", enqueue)
+
+    response = client.post(f"/documents/{document_id}/enqueue", headers=alice)
+
+    assert response.status_code == expected_status
+    read_job.assert_awaited_once_with(job_id)
+    assert enqueue.await_count == enqueue_calls
+    if expected_status == 202:
+        assert response.json() == {
+            "document_id": document_id,
+            "job_id": job_id,
+            "status": "submitted",
+        }
+    elif expected_status == 409:
+        assert response.json() == {"detail": "Indexing job already finished. Check its status."}
+
+
+def test_recovery_denies_other_owner_before_queue_read(auth_client, monkeypatch):
+    from company_rag.repositories import document_repository, user_repository
+
+    client, _, engine = auth_client
+    alice = register_login(client)
+    bob = register_login(client, "bob@example.com")
+    owner_id = client.get("/auth/me", headers=alice).json()["id"]
+    document_id, _ = document_repository.save_upload(b"stored PDF")
+    with Session(engine) as db:
+        user_repository.record_upload(db, document_id, owner_id)
+    read_job = AsyncMock()
+    monkeypatch.setattr(document_service, "find_job_state", read_job)
+
+    response = client.post(f"/documents/{document_id}/enqueue", headers=bob)
+
+    assert response.status_code == 404
+    read_job.assert_not_awaited()
+
+
+def test_recovery_hides_queue_errors_and_preserves_upload(auth_client, monkeypatch):
+    from company_rag.repositories import document_repository, user_repository
+
+    client, _, engine = auth_client
+    alice = register_login(client)
+    owner_id = client.get("/auth/me", headers=alice).json()["id"]
+    document_id, path = document_repository.save_upload(b"stored PDF")
+    with Session(engine) as db:
+        user_repository.record_upload(db, document_id, owner_id)
+    read_job = AsyncMock(side_effect=RuntimeError("private Redis details"))
+    monkeypatch.setattr(document_service, "find_job_state", read_job)
+
+    response = client.post(f"/documents/{document_id}/enqueue", headers=alice)
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["document_id"] == document_id
+    assert "private" not in response.text
+    assert path.is_file()
 
 
 def test_validation_does_not_echo_password(auth_client):

@@ -84,6 +84,34 @@ def test_single_document_then_repeat_and_batch(policies, monkeypatch, capsys):
     assert model.embed_documents.call_count == 5
 
 
+def test_repeat_uploaded_document_upserts_same_points(tmp_path, monkeypatch):
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(document_repository, "UPLOADS_DIR", uploads)
+    document_id = "9e2a6fe3-4331-4a7c-a86f-e364cf514480"
+    write_pdf(uploads / f"{document_id}.pdf", "Fictional upload content. " * 20)
+    database = str(tmp_path / "uploaded-vectors")
+    monkeypatch.setattr(
+        vector_repository, "QdrantClient", lambda **kwargs: QdrantClient(path=database)
+    )
+    model = Mock()
+    model.embed_documents.side_effect = lambda texts: [[1.0] * 384 for text in texts]
+    monkeypatch.setattr(service, "create_embeddings", Mock(return_value=model))
+
+    first_result = service.index_uploaded_pdf(document_id)
+    with vector_repository.connection() as client:
+        first_points, _ = client.scroll(vector_repository.UPLOAD_COLLECTION_NAME, limit=100)
+    second_result = service.index_uploaded_pdf(document_id)
+    with vector_repository.connection() as client:
+        second_points, _ = client.scroll(vector_repository.UPLOAD_COLLECTION_NAME, limit=100)
+
+    assert first_result == second_result
+    assert first_result.chunk_count > 1
+    assert {point.id for point in first_points} == {point.id for point in second_points}
+    assert len(first_points) == len(second_points) == first_result.chunk_count
+    assert {point.payload["source"] for point in second_points} == {document_id}
+
+
 @pytest.mark.parametrize(
     "source",
     [

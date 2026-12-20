@@ -1,10 +1,12 @@
 import asyncio
 from io import BytesIO
 
+from pydantic import ValidationError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from company_rag.repositories import document_repository
+from company_rag.repositories.job_repository import find_job_state
 from company_rag.schemas.document import DocumentEnqueueResponse, QueuedDocumentResponse
 from company_rag.schemas.job import IngestionJobPayload
 from company_rag.services.queue_service import EnqueueError, enqueue_document
@@ -22,13 +24,17 @@ class UploadEnqueueError(RuntimeError):
         self.document_id = document_id
 
 
+class JobAlreadyFinishedError(ValueError):
+    """A retained job has finished and cannot be resubmitted as a new job."""
+
+
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 def store_pdf(
     filename: str | None, content_type: str | None, content: bytes
 ) -> dict[str, str | int]:
-    """Extract Metadata from file """
+    """Extract Metadata from file"""
     if content_type != "application/pdf":
         raise UploadValidationError("Upload must use application/pdf.")
     if not content:
@@ -87,12 +93,27 @@ async def upload_and_enqueue_pdf(
 
 
 async def retry_document_enqueue(db, owner_id: str, document_id: str) -> DocumentEnqueueResponse:
-    """Recover submission of an owned upload, reusing any retained indexing job.
-
-    This does not restart a failed or completed worker job.
-    """
+    """Submit a missing job or return an existing pending job for an owned upload."""
     await asyncio.to_thread(owned_metadata, db, owner_id, document_id)
     payload = IngestionJobPayload(document_id=document_id)
+    job_id = f"index-{payload.document_id}"
+    try:
+        existing = await find_job_state(job_id)
+    except Exception:
+        raise UploadEnqueueError(document_id) from None
+    if existing is not None:
+        stored_payload, state = existing
+        try:
+            matching_document = IngestionJobPayload.model_validate(stored_payload) == payload
+        except ValidationError:
+            matching_document = False
+        if not matching_document:
+            raise UploadEnqueueError(document_id)
+        if state in {"completed", "failed"}:
+            raise JobAlreadyFinishedError("Indexing job already finished. Check its status.")
+        if state in {"wait", "waiting", "delayed", "prioritized", "waiting-children", "active"}:
+            return DocumentEnqueueResponse(document_id=document_id, job_id=job_id)
+        raise UploadEnqueueError(document_id)
     try:
         job_id = await enqueue_document(payload)
     except EnqueueError:
