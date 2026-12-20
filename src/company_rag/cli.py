@@ -17,7 +17,13 @@ from company_rag.llm import prompts, tool_answer, tool_execution, tool_preview
 from company_rag.llm.provider import build_model
 from company_rag.repositories.document_repository import DocumentError, list_policy_ids
 from company_rag.repositories.vector_repository import COLLECTION_NAME
-from company_rag.services import leave_service, policy_service, queue_service, retrieval_service
+from company_rag.services import (
+    leave_service,
+    policy_service,
+    queue_service,
+    retrieval_baseline_service,
+    retrieval_service,
+)
 from company_rag.services.pdf_indexing_service import EmptyDocumentError, open_pdf_indexer
 
 
@@ -147,6 +153,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("ask", help="Ask a policy question with checked citations")
     commands.add_parser("prompt", help="Inspect the prompt and retrieved evidence")
     commands.add_parser("retrieve", help="Inspect matches for the sample HR question")
+    commands.add_parser("baseline", help="Record fixed policy retrieval results for comparison")
     session = commands.add_parser("session", help="Inspect a fictional local identity")
     session.add_argument("demo_user", nargs="?", default="E002")
     demo = argparse.ArgumentParser(add_help=False)
@@ -173,6 +180,8 @@ def main(argv: list[str] | None = None) -> int:
             asyncio.run(run_indexing_worker())
         elif args.command == "index":
             index_policies(args.document)
+        elif args.command == "baseline":
+            print(retrieval_baseline_service.record_retrieval_baseline().model_dump_json(indent=2))
         elif args.command in {"ask", "prompt", "retrieve"}:
             policy_command(args.command)
         else:
@@ -205,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
             message = "Indexing worker failed. Check Redis, Qdrant and embedding settings."
         elif args.command == "index":
             message = "Indexing failed. Check PDF access, embeddings and local Qdrant."
-        elif args.command in {"ask", "prompt", "retrieve"}:
+        elif args.command in {"ask", "prompt", "retrieve", "baseline"}:
             message = "Policy retrieval failed. Check local Qdrant and embedding settings."
         else:
             message = "Leave lookup failed. Check demo data and model settings."

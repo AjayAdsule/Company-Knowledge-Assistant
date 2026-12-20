@@ -63,12 +63,17 @@ uv run company-rag --help
 uv run company-rag index --document policies/leave_policy.pdf
 uv run company-rag index
 uv run company-rag ask
+uv run company-rag baseline
 uv run company-rag leave --demo-user E002
 ```
 
 The `--demo-user` option is for fictional CLI data; it does not authenticate an
 HTTP user. `company-rag ask` searches the policy collection only. Use
 `uv run company-rag queue-check` to check Redis connectivity without indexing.
+`company-rag baseline` records five fixed policy retrieval questions for later
+comparison; it makes live classifier calls but does not reindex PDFs. This
+command is parked until the BullMQ section is finished and the user resumes
+query work.
 
 ## Development
 
