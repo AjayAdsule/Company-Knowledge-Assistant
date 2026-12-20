@@ -312,7 +312,7 @@ src/company_rag/
 └── llm/                      # Provider setup, prompts and controlled tools
 
 tests/                       # Offline tests with mocks and synthetic fixtures
-docs/                        # Flow diagrams, learning notes and handoff
+docs/                        # Flow diagrams, learning notes and progress
 scripts/                     # Vector inspection and paused learning exercise
 data/                        # Ignored local documents and fixtures
 ```
@@ -378,7 +378,7 @@ uv run ruff format src tests
 - [Component documentation](docs/README.md)
 - [Manual baseline questions and results](docs/reference/baseline-results.md)
 - [Indexing and retrieval learning notes](docs/reference/learning-notes.md)
-- [Current checkpoint and session handoff](docs/project-handoff.md)
+- [Current checkpoint and next task](docs/progress.md)
 
 Contributor and assistant scope rules are in [AGENTS.md](AGENTS.md). This README
 explains the application as it exists today; the guides retain the incremental

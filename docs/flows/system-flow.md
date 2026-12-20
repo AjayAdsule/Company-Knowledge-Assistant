@@ -4,7 +4,7 @@
 
 Read this file to understand which Python file runs at each step and what it
 does. Full progress and session-resume instructions are in
-[project-handoff.md](../project-handoff.md).
+[progress.md](../progress.md).
 
 **Current state:** PDF indexing, retrieval, input screening and prompt preview
 work across all five policy PDFs (33 stored points). Answer generation is
@@ -81,7 +81,7 @@ upload validation endpoint or OCR pipeline.
 
 **File:** [cli.py](../../src/company_rag/cli.py).
 
-The CLI calls [the ingestion service](../../src/company_rag/services/ingestion_service.py).
+The CLI calls [the ingestion service](../../src/company_rag/services/pdf_indexing_service.py).
 The repository resolves each policy ID under data/policies/. Use
 `uv run company-rag index --document policies/leave_policy.pdf` to process
 one file. The service loads the embedding model once, then the vector repository
@@ -461,7 +461,7 @@ These observations predate the CLI cleanup. See [progress](../progress.md) for c
   message/call ID/history for a ToolMessage round trip and a checked conversational
   answer. Do not implement it until the user resumes. The weather exercise is paused.
 
-Resume by reading this diagram guide and [project-handoff.md](../project-handoff.md),
+Resume by reading this diagram guide and [progress.md](../progress.md),
 then inspecting the current code before starting the next small step.
 
 ### Resumed ToolMessage round trip (2026-12-16)

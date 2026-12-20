@@ -29,7 +29,7 @@ explain the result before proceeding to the next
 checkpoint with the user. Do not automatically implement all A/B tasks at once.
 The user now asks that “what is next” trigger a brief explanation and implementation
 of the next small slice. At each agreed task/slice completion, update docs/progress.md and task.md, run
-the full checks in AGENTS.md, record actual results and create separate local
+the relevant checks in AGENTS.md, record actual results and create separate local
 commits by task/purpose. This supersedes the earlier test deferral. Preserve the
 paused learning exercise. No push is authorized.
 
@@ -186,7 +186,7 @@ except for that known formatting failure. No live model calls were made.
 - The 2026-12-17 learning pace and A/B milestones were mirrored in Notion;
   all newly planned implementation/acceptance steps remain unchecked.
 - baseline-results.md and learning-notes.md: observed evidence, not a second roadmap.
-- project-handoff.md: legacy pointer only; resume from this file and task.md.
+- Session startup: read this file and task.md; AGENTS.md contains project rules.
 
 ## A1a verification — 2026-12-17
 
@@ -343,9 +343,9 @@ session. Older evidence sections and some guides retain historical names/status.
 ## Session workflow and verification — 2026-12-20
 
 Rewrote AGENTS.md with session startup, the installed stack, layer boundaries,
-coding standards and the completion workflow. agent.md points to those canonical
-rules. New sessions read this tracker and task.md; project-handoff.md is now only
-a legacy link pointer. Task.md and wiki navigation follow the same workflow.
+coding standards and the completion workflow. At that checkpoint, agent.md and
+project-handoff.md were pointers; the subsequent simplification below removes
+them. New sessions read this tracker and task.md.
 The user authorizes local commits grouped by task/purpose at completion, after
 documentation updates and checks. No push is authorized. Earlier test deferral
 and handoff-maintenance instructions above are historical and superseded.
@@ -369,3 +369,17 @@ ownership, with the above test setup/expectation failures and formatting issues
 recorded for the next application slice. Preserve the paused weather exercise.
 No live model or integration checks were performed. No milestone acceptance
 changed and no Notion update was made for this local workflow revision.
+
+
+## Simplified project instructions — 2026-12-20
+
+Reduced AGENTS.md to project overview, stack, coding standards, context management
+and task completion rules. Removed duplicate agent.md and docs/project-handoff.md;
+updated README and flow-guide links to this tracker. Fixed one stale indexing
+service link found by validation. Task.md now follows the relevant-checks workflow.
+
+Verification: all 61 local Markdown links in the five edited Markdown files
+resolved after correcting that stale link; git diff --check passed. Documentation
+only: application tests were not rerun. The earlier 334 passing / 2 failing test
+result and lint/format failures remain the latest application evidence. A6 remains
+next, and A5b/A5c acceptance stays open. No Notion milestone changes or push.

@@ -12,8 +12,8 @@ Explain it → implement it → walk through the result → review with me
 before moving to the next step. Do not implement this whole file in one session.
 Complete routine work within the agreed step without repeatedly asking permission.
 When the user asks what is next, briefly explain and implement the next small slice.
-At the end of each agreed slice, update task.md and docs/progress.md, run all
-checks required by AGENTS.md, record actual results, then make local commits
+At the end of each agreed slice, update docs/progress.md and any changed task requirements here, run
+relevant checks required by AGENTS.md, record actual results, then make local commits
 grouped by task/purpose without pushing. Keep acceptance unverified until the
 relevant checks actually pass. See progress.md for current status.
 Use services/pdf_indexing_service.py and its explicit index_policy_pdf and
@@ -222,9 +222,9 @@ the advanced functions to the actual answer flow.
   weather exercise. Commit completed work by task/purpose under AGENTS.md; do not
   push unless requested. Never log prompts, credentials, balances or raw errors.
 - Mock external APIs in unit tests. Separate live integration evidence from
-  offline tests. At task completion, run `uv sync`, `uv run pytest`, `uv run ruff check .` and
+  offline tests. For code changes, run `uv sync`, `uv run pytest`, `uv run ruff check .` and
   `uv run ruff format --check .`; report real failures, including the known
   formatting failure in `scripts/learning/tool_calling_exercise.py` without changing it.
 - At the end of each agreed step, explain what changed, how to use it and what
-  passed/failed. Update docs/progress.md and task.md at each task completion; mirror milestone changes
+  passed/failed. Update docs/progress.md and any changed requirements in task.md; mirror milestone changes
   in the linked Notion tracker. Mark acceptance complete only with evidence.
