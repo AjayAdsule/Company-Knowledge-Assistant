@@ -11,11 +11,12 @@ retrieval techniques from [this GitHub repository](https://github.com/piyushgarg
 Explain it → implement it → walk through the result → review with me
 before moving to the next step. Do not implement this whole file in one session.
 Complete routine work within the agreed step without repeatedly asking permission.
-When the user asks what is next, briefly explain and implement the next small slice.
-At the end of each agreed slice, update docs/progress.md and any changed task requirements here, run
-relevant checks required by AGENTS.md, record actual results, then make local commits
-grouped by task/purpose without pushing. Keep acceptance unverified until the
-relevant checks actually pass. See progress.md for current status.
+When the user asks what is next, explain the next small slice and wait for their
+instruction to implement. First discuss what it solves, why it is needed and how
+it fits. Write test cases and run verification when the user asks. Commit only
+when explicitly requested; keep acceptance unverified until checks actually pass.
+At each agreed documentation checkpoint, update docs/progress.md and any changed
+task requirements here. See progress.md for current status.
 Use services/pdf_indexing_service.py and its explicit index_policy_pdf and
 index_uploaded_pdf names when continuing.
 
@@ -88,6 +89,11 @@ failure behavior. Keep CPU embedding work out of the API request handler.
 
 Create `GET /jobs/{id}` so the uploader can see waiting, running, completed or
 failed status. Use a documented mapping from BullMQ states.
+
+The route and offline tests are written. The user reports the local status flow
+works. After this pause, review the remaining failure, duplicate-delivery,
+retention and cleanup checks before marking A6 complete. See progress.md for
+the latest verification record; do not repeat status tracking here.
 
 **Check:** cover pending, completed, failed and missing/expired jobs. Enforce
 ownership for upload/document/job access and return safe errors without server
@@ -219,11 +225,11 @@ the advanced functions to the actual answer flow.
 - No query queue, UI, cloud deployment, SQL expansion, CrossEncoder or LangGraph
   implementation as part of these steps. Queue retries are ingestion retries.
 - Preserve unrelated work, secrets, private PDFs, employee fixtures and the paused
-  weather exercise. Commit completed work by task/purpose under AGENTS.md; do not
-  push unless requested. Never log prompts, credentials, balances or raw errors.
+  weather exercise. Commit only when explicitly asked; do not push unless requested.
+  Never log prompts, credentials, balances or raw errors.
 - Mock external APIs in unit tests. Separate live integration evidence from
-  offline tests. For code changes, run `uv sync`, `uv run pytest`, `uv run ruff check .` and
-  `uv run ruff format --check .`; report real failures, including the known
+  offline tests. When the user requests verification, run `uv sync`, `uv run pytest`,
+  `uv run ruff check .` and `uv run ruff format --check .`; report real failures, including the known
   formatting failure in `scripts/learning/tool_calling_exercise.py` without changing it.
 - At the end of each agreed step, explain what changed, how to use it and what
   passed/failed. Update docs/progress.md and any changed requirements in task.md; mirror milestone changes

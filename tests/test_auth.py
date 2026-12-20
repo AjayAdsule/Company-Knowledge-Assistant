@@ -122,6 +122,11 @@ def test_upload_owner_and_other_user(auth_client, monkeypatch):
     client, _, _ = auth_client
     alice = register_login(client)
     bob = register_login(client, "bob@example.com")
+
+    async def enqueue(payload):
+        return f"index-{payload.document_id}"
+
+    monkeypatch.setattr(document_service, "enqueue_document", enqueue)
     monkeypatch.setattr(
         document_service,
         "PdfReader",
@@ -132,7 +137,8 @@ def test_upload_owner_and_other_user(auth_client, monkeypatch):
     response = client.post(
         "/upload-document", headers=alice, files={"file": ("policy.pdf", b"pdf", "application/pdf")}
     )
-    assert response.status_code == 201
+    assert response.status_code == 202
+    assert response.json()["job_id"] == f"index-{response.json()['document_id']}"
     for content, expected in [(b"", 400), (b"x" * (10 * 1024 * 1024 + 1), 413)]:
         invalid = client.post(
             "/upload-document",

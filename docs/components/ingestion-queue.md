@@ -57,6 +57,47 @@ only a diagnostic boolean; a random job ID avoids collisions.
 
 ## Failures and limits
 
+The first A6 code slice defines a public status response with job ID, document
+ID and waiting/running/completed/failed state. `authorize_job` in
+`services/job_status_service.py` checks the canonical `index-{document UUID}`
+form against the signed-in user's upload record before a future queue read.
+Invalid IDs and other owners receive the same safe not-found error. For example,
+Alice's upload can be resolved for Alice but not Bob. The authenticated
+`GET /jobs/{job_id}` route now checks ownership, reads the retained BullMQ job,
+and returns only job ID, document ID and status. For example, an `active` job
+appears as `running`. `wait`, `waiting`, `delayed`, `prioritized`, and
+`waiting-children` appear as `waiting`; `completed` and `failed` retain their
+names. Missing/expired jobs return 404. Queue failures, malformed payloads and
+unrecognized states return safe 503 responses without raw worker errors.
+The route does not expose the PDF path, job payload, failure reason or result.
+
+## Check the local upload-to-status flow
+
+Use the configured `.env` and a text-based PDF. In separate terminals from the
+project root:
+
+```sh
+docker compose up -d --wait
+uv run alembic upgrade head
+uv run uvicorn company_rag.main:create_app --factory --reload
+```
+
+```sh
+uv run company-rag worker
+```
+
+Open `http://127.0.0.1:8000/docs`. Register a new test account with
+`POST /auth/register`, then call `POST /auth/login` and use **Authorize** with
+its `access_token`. Upload a text-based PDF with `POST /upload-document`.
+Expect HTTP 202 with `document_id` and `job_id`. Call `GET /jobs/{job_id}` with
+that ID. It should report `waiting` or `running`, then `completed` if indexing
+succeeds (a fast job may already be completed on the first read). A worker
+failure reports `failed`; the public response omits its raw error. Log in as
+another account and request the same job ID: expect 404. A request without a
+token returns 401. A malformed or expired job ID returns 404. API and worker
+must use the same local upload directory and queue settings.
+
+
 Unavailable Redis, invalid data/state or timeouts return a nonzero CLI exit with
 a safe error message. Connections close on success and failures. Failed reads
 still attempt job removal. A timeout during add or a Redis outage during cleanup
@@ -76,8 +117,9 @@ job at a time with one processing attempt and one allowed stalled-job recovery.
 SIGINT/SIGTERM waits for active indexing. The worker calls
 services/pdf_indexing_service.py:index_uploaded_pdf in a thread. Uploaded vectors
 are stored in uploaded_documents, outside existing policy search. No authorized
-upload retrieval or job-status endpoint is implemented yet. The worker has not
-been started for verification. Tests are deferred at the user's request.
+upload retrieval is implemented yet. The user reports that the local
+upload/worker/status flow works; failure and retention behavior is not yet
+recorded. Offline job-status and repository tests pass without Redis.
 
 ## Verification and dependencies
 

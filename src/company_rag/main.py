@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from company_rag.controllers.auth import router as auth_router
 from company_rag.controllers.health import router as health_router
+from company_rag.controllers.jobs import router as jobs_router
 from company_rag.controllers.upload_document import router as upload_document_router
 from company_rag.core.database import close_database
 
@@ -22,6 +23,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Company Knowledge Assistant", lifespan=lifespan)
     app.include_router(health_router)
     app.include_router(upload_document_router)
+    app.include_router(jobs_router)
     app.include_router(auth_router)
 
     @app.exception_handler(SQLAlchemyError)

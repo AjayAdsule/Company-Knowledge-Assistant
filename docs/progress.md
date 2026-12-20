@@ -13,9 +13,11 @@ A1–A2, A3a–A3b, and A4 storage/authentication slices are implemented.
 The user explicitly authorized PostgreSQL accounts, registration/login and JWT
 verification, superseding the earlier SQL deferral for this account scope only.
 Docker PostgreSQL and the auth/document-owner flow are verified locally.
-A5a is verified. A5b upload enqueue/recovery and A5c worker code are now written,
-but their acceptance is unverified. The worker has not been started in this session.
-Next implementation checkpoint is A6, authorized job status, in small slices. Google sign-in is a future requirement.
+A5a is verified. A5b upload enqueue/recovery and A5c worker code are written;
+their failure and retry acceptance remains open. The A6 job-status route has
+offline tests and the user reports the local flow works. Next: review remaining
+A6 failure/retention acceptance before A7 end-to-end retrieval. Google sign-in
+is a future requirement.
 
 Documentation is organized into application flows, component guides and
 reference evidence. This file remains the only active roadmap.
@@ -27,11 +29,11 @@ pipeline in one section. First explain the concept, the problem it solves, where
 it fits, its inputs/outputs and one concrete example. Then implement that slice,
 explain the result before proceeding to the next
 checkpoint with the user. Do not automatically implement all A/B tasks at once.
-The user now asks that “what is next” trigger a brief explanation and implementation
-of the next small slice. At each agreed task/slice completion, update docs/progress.md and task.md, run
-the relevant checks in AGENTS.md, record actual results and create separate local
-commits by task/purpose. This supersedes the earlier test deferral. Preserve the
-paused learning exercise. No push is authorized.
+When asked “what is next,” explain the next slice, what it solves and why it is
+needed, then wait for the user to request implementation. Write test cases and
+run verification when the user requests them. Commit only on an explicit request.
+Update this tracker at agreed documentation checkpoints. Preserve the paused
+learning exercise. No push is authorized.
 
 The immediate destination is **PDF upload → durable storage → BullMQ/Redis →
 separate worker → load/chunk/embed → Qdrant → job status**.
@@ -370,7 +372,6 @@ recorded for the next application slice. Preserve the paused weather exercise.
 No live model or integration checks were performed. No milestone acceptance
 changed and no Notion update was made for this local workflow revision.
 
-
 ## Simplified project instructions — 2026-12-20
 
 Reduced AGENTS.md to project overview, stack, coding standards, context management
@@ -383,3 +384,76 @@ resolved after correcting that stale link; git diff --check passed. Documentatio
 only: application tests were not rerun. The earlier 334 passing / 2 failing test
 result and lint/format failures remain the latest application evidence. A6 remains
 next, and A5b/A5c acceptance stays open. No Notion milestone changes or push.
+
+## Learning pace correction — 2026-12-20
+
+The user clarified the workflow: first explain the next task, the problem it
+solves, why it matters, its place in the flow and an example. Wait for an explicit
+implementation request before coding. Write test cases and run checks when the
+user asks. Commit only when explicitly requested. AGENTS.md and task.md reflect
+this. Earlier statements authorizing automatic implementation, testing and
+commits are superseded. A6 remains the next task; no A6 code was retained from
+the interrupted attempt. No commit was created in that attempt.
+
+## A6 first code slice — job contract and ownership
+
+At the user's explicit request to start coding, added `JobStatusResponse` with
+job ID, document ID and bounded public states. Added `authorize_job` to derive
+the document UUID from a canonical `index-{document UUID}` job ID and check its
+database ownership before a future BullMQ read. Invalid IDs and other owners
+receive the same safe not-found error. This does not change HTTP behavior yet;
+GET /jobs/{id} and BullMQ state mapping are the next A6 slice.
+
+No tests or Ruff checks were run, following the user's instruction to do so
+when requested. A6 acceptance remains unverified. No commit was made.
+
+## A6 job-status API code
+
+Added `GET /jobs/{job_id}`. After authentication, the service checks upload
+ownership in PostgreSQL before the repository reads the retained BullMQ job.
+The route returns only job ID, document ID and waiting/running/completed/failed.
+It maps BullMQ wait, waiting, delayed, prioritized and waiting-children to
+waiting; active to running; completed/failed directly. Missing/expired jobs or
+other owners return 404. Queue errors, invalid payloads and unknown states return
+safe 503 without exposing worker errors or paths. The job payload's document ID
+must match the owned document before a status is returned.
+
+Implementation is written but unverified. Per the user's learning workflow,
+no test cases or checks were run and no commit was made. Next: discuss and,
+when requested, write tests for authorization, state mapping, missing jobs and
+queue failures; then verify the route. A5b/A5c and A6 acceptance remain open.
+
+## A6 automated status tests
+
+At the user's request, added offline FastAPI tests for all eight BullMQ-to-public
+state mappings, authentication, ownership-before-queue-read, missing jobs, queue
+failures, invalid payloads and unknown states. The tests use an isolated SQLite
+database and a mocked queue read; they do not call Redis or a live worker.
+Added local manual steps to the queue guide for the user to verify upload,
+worker processing and status in Swagger.
+
+Verification: the 13 new tests pass. Full pytest: 347 passed, 2 failed in the
+previously recorded upload-owner and producer tests. Ruff lint and formatting
+pass for the five new/changed job-status files. Live local flow has not been
+observed in this session, so A5b/A5c and A6 acceptance remain open. No commit.
+
+## Pause after local status check — 2026-12-20
+
+The user reports the local upload/worker/job-status flow is working. This is
+user-reported live evidence; no specific job IDs, observed transitions, failure
+case or Qdrant result were provided, so those details are not claimed here.
+Added offline repository tests for present/missing jobs and queue closure.
+Updated stale upload and producer tests to expect HTTP 202 and the deterministic
+`index-{document_id}` job ID. These tests mock BullMQ and do not use live Redis.
+
+Verification after the test updates: **351 offline tests passed**. Ruff lint and
+formatting pass for all new/changed application and test files. Repository-wide
+lint still reports three older long lines in upload_document.py,
+pdf_indexing_service.py and test_indexing.py. Repository-wide formatting still
+flags those files, document_service.py and the paused weather exercise.
+`git diff --check` passed. No commit or push was made.
+
+Resume by discussing the remaining A6 checks: failed/missing job behavior,
+duplicate delivery, retention and file cleanup. Then proceed to A7 full upload
+to Qdrant to retrieval acceptance when requested. A5b/A5c/A6 remain open for
+those unverified cases; do not mark the whole flow complete from the report alone.

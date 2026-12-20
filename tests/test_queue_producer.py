@@ -12,7 +12,11 @@ from company_rag.services.queue_service import EnqueueError, enqueue_document
 
 @pytest.fixture
 def producer(monkeypatch):
-    queue = SimpleNamespace(add=AsyncMock(return_value=SimpleNamespace(id="42")), close=AsyncMock())
+    document_id = "9e2a6fe3-4331-4a7c-a86f-e364cf514480"
+    queue = SimpleNamespace(
+        add=AsyncMock(return_value=SimpleNamespace(id=f"index-{document_id}")),
+        close=AsyncMock(),
+    )
     names = []
 
     def factory(name, options):
@@ -20,17 +24,24 @@ def producer(monkeypatch):
         return queue
 
     monkeypatch.setattr(ingestion_queue, "Queue", factory)
-    payload = IngestionJobPayload(document_id="9e2a6fe3-4331-4a7c-a86f-e364cf514480")
+    payload = IngestionJobPayload(document_id=document_id)
     settings = QueueSettings(_env_file=None, ingestion_queue_name="test-ingestion")
     return queue, names, payload, settings
 
 
 def test_producer_returns_job_id_and_sends_json_payload(producer):
     queue, names, payload, settings = producer
-    assert asyncio.run(enqueue_document(payload, settings)) == "42"
+    assert asyncio.run(enqueue_document(payload, settings)) == f"index-{payload.document_id}"
     assert names == ["test-ingestion"]
     queue.add.assert_awaited_once_with(
-        "index-document", {"document_id": str(payload.document_id)}, {"attempts": 1}
+        "index-document",
+        {"document_id": str(payload.document_id)},
+        {
+            "jobId": f"index-{payload.document_id}",
+            "attempts": 1,
+            "removeOnComplete": False,
+            "removeOnFail": False,
+        },
     )
     queue.close.assert_awaited_once()
 
