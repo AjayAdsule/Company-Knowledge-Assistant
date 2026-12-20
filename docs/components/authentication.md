@@ -49,7 +49,7 @@ Open `http://127.0.0.1:8000/docs`.
 2. POST `/auth/login` with the same JSON; copy `access_token`.
 3. Click **Authorize** and paste that token into the bearer field.
 4. GET `/auth/me` verifies the logged-in identity.
-5. POST `/upload-document` with a PDF. HTTP 201 means stored, with ownership recorded.
+5. POST `/upload-document` with a PDF. HTTP 202 means the PDF was saved and its indexing job was queued.
 6. GET `/documents/{document_id}` returns metadata only for the owner.
 
 Inputs: normalized email, password of 8–128 characters; roles and employee IDs

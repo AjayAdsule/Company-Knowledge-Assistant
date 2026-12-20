@@ -1,60 +1,25 @@
-# Company Knowledge Assistant documentation
+# Project documentation
 
-This is the documentation home. Start with the roadmap, then follow the flow
-that matches the work you are doing.
+Start with these pages:
 
-## Start here
+1. [Set up and run the project](../README.md)
+2. [Understand PDF upload, queue, worker and status](upload.md)
+3. [See what is done and what comes next](progress.md)
+4. [Understand the code structure](architecture.md)
 
-| Need | Page |
-| --- | --- |
-| Current status and next task | [Progress tracker](progress.md) |
-| Resume a session | [Progress tracker](progress.md) and [task instructions](../task.md) |
-| System boundaries | [Architecture](architecture.md) |
-| Old filename lookup | [File map](file-map.md) |
-| Run the project | [Project README](../README.md) |
+The [task plan](../task.md) has detailed acceptance steps. Read it when working
+on a feature. Progress is the only current status tracker.
 
-## Application flows
+<details>
+<summary>More detail when you need it</summary>
 
-These pages explain how data moves through the application.
+- [Authentication](components/authentication.md) and [local databases](components/local-databases.md)
+- [Indexing](components/indexing.md), [queue behavior](components/ingestion-queue.md), and [retrieval](components/retrieval.md)
+- [Policy answers](components/prompting-and-answers.md), [guardrails](components/input-guardrails.md), and [protected tools](components/tool-calling.md)
+- [Older system flow](flows/system-flow.md) and [tool call flow](flows/tool-call-flow.md)
+- [Past progress and verification](reference/progress-history.md)
 
-| Flow | Description |
-| --- | --- |
-| [System flow](flows/system-flow.md) | PDF indexing, question answering and protected tools |
-| [Upload flow](flows/upload-flow.md) | Upload validation, local storage and the future queue boundary |
-| [Tool call flow](flows/tool-call-flow.md) | Tool selection, authorization, ToolMessage and checked output |
+Other component and reference files are historical or focused guides. They are
+not required reading for a new session.
 
-## Components
-
-Each component page explains its purpose, source files, flow, inputs and outputs,
-validation, examples, limits and current status.
-
-| Component | Page |
-| --- | --- |
-| Models and contracts | [models](components/models.md) |
-| PDF loading | [pdf-loading](components/pdf-loading.md) |
-| Chunking | [chunking](components/chunking.md) |
-| Embeddings | [embeddings](components/embeddings.md) |
-| Indexing and Qdrant | [indexing](components/indexing.md) |
-| Input and scope guardrails | [input-guardrails](components/input-guardrails.md) |
-| Retrieval | [retrieval](components/retrieval.md) |
-| Prompts and answers | [prompting-and-answers](components/prompting-and-answers.md) |
-| Ingestion queue connection | [queue guide](components/ingestion-queue.md) |
-| Local database containers | [local databases](components/local-databases.md) |
-| Authentication and ownership | [authentication](components/authentication.md) |
-| Authorization and sessions | [authorization-and-sessions](components/authorization-and-sessions.md) |
-| Tool calling | [tool-calling](components/tool-calling.md) |
-| Logging | [logging](components/logging.md) |
-
-## Reference evidence
-
-These pages record observed outputs and learning history. They do not define the
-current roadmap.
-
-| Reference | Page |
-| --- | --- |
-| Manual answer cases | [baseline results](reference/baseline-results.md) |
-| Vector inspection and retrieval notes | [learning notes](reference/learning-notes.md) |
-| Earlier guardrail explanation | [input guardrail notes](reference/input-guardrail-notes.md) |
-| Earlier authorization explanation | [authorization notes](reference/authorization-notes.md) |
-| Tool-calling history | [tool-calling history](reference/tool-calling-history.md) |
-Only [progress.md](progress.md) is the active roadmap.
+</details>
