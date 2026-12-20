@@ -135,8 +135,12 @@ def test_upload_owner_and_other_user(auth_client, monkeypatch):
             "Reader", (), {"pages": [type("Page", (), {"extract_text": lambda _: "Policy"})()]}
         )(),
     )
+    chat = client.post("/chats", headers=alice, json={"title": "Alice files"}).json()
     response = client.post(
-        "/upload-document", headers=alice, files={"file": ("policy.pdf", b"pdf", "application/pdf")}
+        "/upload-document",
+        headers=alice,
+        data={"chat_id": chat["chat_id"]},
+        files={"file": ("policy.pdf", b"pdf", "application/pdf")},
     )
     assert response.status_code == 202
     assert response.json()["job_id"] == f"index-{response.json()['document_id']}"
@@ -144,6 +148,7 @@ def test_upload_owner_and_other_user(auth_client, monkeypatch):
         invalid = client.post(
             "/upload-document",
             headers=alice,
+            data={"chat_id": chat["chat_id"]},
             files={"file": ("policy.pdf", content, "application/pdf")},
         )
         assert invalid.status_code == expected
@@ -152,6 +157,11 @@ def test_upload_owner_and_other_user(auth_client, monkeypatch):
     assert client.get(path, headers=bob).status_code == 404
     assert client.get(path).status_code == 401
     assert client.get("/documents/../../etc/passwd", headers=alice).status_code == 404
+    assert client.post(
+        f"/documents/{chat['chat_id']}/retrieve",
+        headers=bob,
+        json={"question": "What is in this file?"},
+    ).json() == {"detail": "Chat was not found."}
 
 
 @pytest.mark.parametrize(
@@ -175,9 +185,15 @@ def test_recovery_checks_existing_job(
     owner_id = client.get("/auth/me", headers=alice).json()["id"]
     document_id, _ = document_repository.save_upload(b"stored PDF")
     with Session(engine) as db:
-        user_repository.record_upload(db, document_id, owner_id)
+        chat = user_repository.create_chat(db, owner_id)
+        chat_id = chat.id
+        user_repository.record_upload(db, document_id, owner_id, chat_id)
     job_id = f"index-{document_id}"
-    stored = None if state is None else ({"document_id": document_id}, state)
+    stored = (
+        None
+        if state is None
+        else ({"document_id": document_id, "owner_id": owner_id, "chat_id": chat_id}, state)
+    )
     read_job = AsyncMock(return_value=stored)
     enqueue = AsyncMock(return_value=job_id)
     monkeypatch.setattr(document_service, "find_job_state", read_job)
@@ -207,7 +223,8 @@ def test_recovery_denies_other_owner_before_queue_read(auth_client, monkeypatch)
     owner_id = client.get("/auth/me", headers=alice).json()["id"]
     document_id, _ = document_repository.save_upload(b"stored PDF")
     with Session(engine) as db:
-        user_repository.record_upload(db, document_id, owner_id)
+        chat = user_repository.create_chat(db, owner_id)
+        user_repository.record_upload(db, document_id, owner_id, chat.id)
     read_job = AsyncMock()
     monkeypatch.setattr(document_service, "find_job_state", read_job)
 
@@ -225,7 +242,8 @@ def test_recovery_hides_queue_errors_and_preserves_upload(auth_client, monkeypat
     owner_id = client.get("/auth/me", headers=alice).json()["id"]
     document_id, path = document_repository.save_upload(b"stored PDF")
     with Session(engine) as db:
-        user_repository.record_upload(db, document_id, owner_id)
+        chat = user_repository.create_chat(db, owner_id)
+        user_repository.record_upload(db, document_id, owner_id, chat.id)
     read_job = AsyncMock(side_effect=RuntimeError("private Redis details"))
     monkeypatch.setattr(document_service, "find_job_state", read_job)
 
@@ -252,6 +270,7 @@ def test_upload_database_failure_cleans_file(auth_client, monkeypatch, tmp_path)
 
     client, _, _ = auth_client
     headers = register_login(client)
+    chat = client.post("/chats", headers=headers, json={}).json()
     monkeypatch.setattr(
         document_service,
         "PdfReader",
@@ -267,6 +286,7 @@ def test_upload_database_failure_cleans_file(auth_client, monkeypatch, tmp_path)
     response = client.post(
         "/upload-document",
         headers=headers,
+        data={"chat_id": chat["chat_id"]},
         files={"file": ("policy.pdf", b"pdf", "application/pdf")},
     )
     assert response.status_code == 503

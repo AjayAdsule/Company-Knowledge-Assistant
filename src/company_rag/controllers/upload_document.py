@@ -1,9 +1,10 @@
 from uuid import UUID
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 
 from company_rag.controllers.auth import CurrentUser, Db
 from company_rag.repositories import document_repository
+from company_rag.repositories.user_repository import find_owned_chat
 from company_rag.schemas.document import (
     DocumentEnqueueResponse,
     QueuedDocumentResponse,
@@ -21,6 +22,7 @@ from company_rag.services.document_service import (
 router = APIRouter()
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 UPLOAD_FILE = File(...)
+CHAT_ID_FIELD = Form(...)
 
 
 def enqueue_http_error(exc: UploadEnqueueError) -> HTTPException:
@@ -40,12 +42,14 @@ def enqueue_http_error(exc: UploadEnqueueError) -> HTTPException:
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def upload_document(
-    user: CurrentUser, db: Db, file: UploadFile = UPLOAD_FILE
+    user: CurrentUser, db: Db, chat_id: UUID = CHAT_ID_FIELD, file: UploadFile = UPLOAD_FILE
 ) -> QueuedDocumentResponse:
+    if find_owned_chat(db, str(chat_id), user.id) is None:
+        raise HTTPException(404, "Chat was not found.")
     content = await file.read(MAX_UPLOAD_BYTES + 1)
     try:
         response = await upload_and_enqueue_pdf(
-            db, user.id, file.filename, file.content_type, content
+            db, user.id, str(chat_id), file.filename, file.content_type, content
         )
     except UploadEnqueueError as exc:
         raise enqueue_http_error(exc) from None

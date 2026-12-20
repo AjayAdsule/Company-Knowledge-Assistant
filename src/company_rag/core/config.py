@@ -41,6 +41,16 @@ class EmbeddingSettings(BaseSettings):
     embedding_model: str = Field(min_length=1)
 
 
+class RetrievalSettings(BaseSettings):
+    """Relevance cutoff for direct uploaded-document retrieval."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
+
+    minimum_chunk_score: float = Field(default=0.35, ge=0, le=1)
+
+
 class Settings(BaseSettings):
     """Load environment variables over the local .env file."""
 

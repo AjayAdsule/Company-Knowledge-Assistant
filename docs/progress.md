@@ -29,7 +29,14 @@ deletion exists, so a production retention/cleanup policy remains open.
 
 The user asked to keep query work paused. B1 baseline code is parked and
 unverified. Ask before moving to query rewriting, HyDE or other query work.
-A7 owner-authorized uploaded-document retrieval remains open.
+A7 is implemented as chat-scoped direct retrieval, per user direction.
+Chat creation, chat-linked uploads, owner/chat Qdrant metadata and retrieval
+are implemented in code with an additive migration. Retrieval now filters weak
+matches with configurable `MINIMUM_CHUNK_SCORE` (default 0.35). See
+[chat/document design](chat-document-design.md). Verification: 365 tests passed;
+Ruff lint and formatting checks passed for changed files. Repository-wide format
+still flags only the paused weather exercise. Existing database rows, files and
+vectors were preserved.
 
 When the user asks “what is next,” explain the next small slice and wait for
 an implementation request. Write tests and run checks when requested. Commit
@@ -46,7 +53,7 @@ functions and their logic after coding.
 | A5a: Redis and BullMQ connection | Verified locally |
 | A5b–A5c: enqueue and worker | Local flow user-reported; offline worker, queue and repeat-indexing tests pass |
 | A6: owner-scoped job status and recovery | Offline route/recovery tests pass; live Redis diagnostic passes; production retention open |
-| A7: uploaded PDF retrieval and end-to-end answer | Not implemented |
+| A7: uploaded PDF retrieval and end-to-end answer | Chat-scoped direct chunks implemented; user review and requested verification pending; generated answer intentionally omitted per user direction |
 | B1: original-query retrieval baseline | CLI recorder implemented; live results pending |
 | B2–B7: advanced retrieval strategies | Planned, one slice at a time |
 

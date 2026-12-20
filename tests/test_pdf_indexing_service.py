@@ -98,10 +98,14 @@ def test_repeat_uploaded_document_upserts_same_points(tmp_path, monkeypatch):
     model.embed_documents.side_effect = lambda texts: [[1.0] * 384 for text in texts]
     monkeypatch.setattr(service, "create_embeddings", Mock(return_value=model))
 
-    first_result = service.index_uploaded_pdf(document_id)
+    first_result = service.index_uploaded_pdf(
+        document_id, "8e2a6fe3-4331-4a7c-a86f-e364cf514480", "7e2a6fe3-4331-4a7c-a86f-e364cf514480"
+    )
     with vector_repository.connection() as client:
         first_points, _ = client.scroll(vector_repository.UPLOAD_COLLECTION_NAME, limit=100)
-    second_result = service.index_uploaded_pdf(document_id)
+    second_result = service.index_uploaded_pdf(
+        document_id, "8e2a6fe3-4331-4a7c-a86f-e364cf514480", "7e2a6fe3-4331-4a7c-a86f-e364cf514480"
+    )
     with vector_repository.connection() as client:
         second_points, _ = client.scroll(vector_repository.UPLOAD_COLLECTION_NAME, limit=100)
 

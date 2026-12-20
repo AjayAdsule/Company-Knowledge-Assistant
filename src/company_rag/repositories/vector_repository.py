@@ -37,6 +37,7 @@ def upsert_chunks(
     vectors: list[list[float]],
     *,
     collection_name: str = COLLECTION_NAME,
+    metadata: dict[str, str] | None = None,
 ) -> None:
     points = []
     for index, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True)):
@@ -51,6 +52,7 @@ def upsert_chunks(
                     "source": source,
                     "page": page,
                     "chunk_index": index,
+                    **(metadata or {}),
                 },
             )
         )
@@ -65,4 +67,26 @@ def search(query: list[float]) -> list[models.ScoredPoint]:
     with connection() as client:
         return client.query_points(
             collection_name=COLLECTION_NAME, query=query, limit=3, with_payload=True
+        ).points
+
+
+def search_chat_documents(
+    query: list[float], owner_id: str, chat_id: str, document_ids: list[str]
+) -> list[models.ScoredPoint]:
+    """Return matching chunks that belong to the authorized chat and its files."""
+    with connection() as client:
+        if not client.collection_exists(UPLOAD_COLLECTION_NAME):
+            return []
+        return client.query_points(
+            collection_name=UPLOAD_COLLECTION_NAME,
+            query=query,
+            query_filter=models.Filter(
+                must=[
+                    models.FieldCondition(key="owner_id", match=models.MatchValue(value=owner_id)),
+                    models.FieldCondition(key="chat_id", match=models.MatchValue(value=chat_id)),
+                    models.FieldCondition(key="source", match=models.MatchAny(any=document_ids)),
+                ]
+            ),
+            limit=10,
+            with_payload=True,
         ).points

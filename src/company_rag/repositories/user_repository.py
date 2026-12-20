@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from company_rag.models.database import Account, UploadedDocument
+from company_rag.models.database import Account, Chat, UploadedDocument
 
 
 def find_by_email(db: Session, email: str) -> Account | None:
@@ -17,9 +17,30 @@ def create_account(db: Session, email: str, password_hash: str) -> Account:
     return account
 
 
-def record_upload(db: Session, document_id: str, owner_id: str) -> None:
-    db.add(UploadedDocument(id=document_id, owner_id=owner_id))
+def create_chat(db: Session, owner_id: str, title: str = "New chat") -> Chat:
+    chat = Chat(owner_id=owner_id, title=title)
+    db.add(chat)
     db.commit()
+    return chat
+
+
+def find_owned_chat(db: Session, chat_id: str, owner_id: str) -> Chat | None:
+    return db.scalar(select(Chat).where(Chat.id == chat_id, Chat.owner_id == owner_id))
+
+
+def record_upload(db: Session, document_id: str, owner_id: str, chat_id: str) -> None:
+    db.add(UploadedDocument(id=document_id, owner_id=owner_id, chat_id=chat_id))
+    db.commit()
+
+
+def list_chat_document_ids(db: Session, chat_id: str, owner_id: str) -> list[str]:
+    return list(
+        db.scalars(
+            select(UploadedDocument.id).where(
+                UploadedDocument.chat_id == chat_id, UploadedDocument.owner_id == owner_id
+            )
+        )
+    )
 
 
 def find_owned_upload(db: Session, document_id: str, owner_id: str) -> UploadedDocument | None:

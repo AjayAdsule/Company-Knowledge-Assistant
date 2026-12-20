@@ -12,11 +12,16 @@ from company_rag.core.config import AuthSettings, get_auth_settings
 from company_rag.core.database import get_db
 from company_rag.main import create_app
 from company_rag.models.database import Base, UploadedDocument
+from company_rag.repositories import user_repository
 from company_rag.services import job_status_service
 
 DOCUMENT_ID = "9e2a6fe3-4331-4a7c-a86f-e364cf514480"
 JOB_ID = f"index-{DOCUMENT_ID}"
-PAYLOAD = {"document_id": DOCUMENT_ID}
+PAYLOAD = {
+    "document_id": DOCUMENT_ID,
+    "owner_id": "8e2a6fe3-4331-4a7c-a86f-e364cf514480",
+    "chat_id": "7e2a6fe3-4331-4a7c-a86f-e364cf514480",
+}
 
 
 @pytest.fixture
@@ -55,7 +60,8 @@ def job_client():
             headers[name] = {"Authorization": f"Bearer {token}"}
         alice_id = client.get("/auth/me", headers=headers["alice"]).json()["id"]
         with Session(engine) as db:
-            db.add(UploadedDocument(id=DOCUMENT_ID, owner_id=alice_id))
+            chat = user_repository.create_chat(db, alice_id)
+            db.add(UploadedDocument(id=DOCUMENT_ID, owner_id=alice_id, chat_id=chat.id))
             db.commit()
         yield client, headers
     engine.dispose()
@@ -124,7 +130,14 @@ def test_missing_job_and_queue_failure_are_safe(job_client, monkeypatch):
 @pytest.mark.parametrize(
     "stored",
     [
-        ({"document_id": "00000000-0000-0000-0000-000000000000"}, "completed"),
+        (
+            {
+                "document_id": "00000000-0000-0000-0000-000000000000",
+                "owner_id": "8e2a6fe3-4331-4a7c-a86f-e364cf514480",
+                "chat_id": "7e2a6fe3-4331-4a7c-a86f-e364cf514480",
+            },
+            "completed",
+        ),
         ({"path": "/private/file.pdf"}, "failed"),
         (PAYLOAD, "unknown"),
     ],

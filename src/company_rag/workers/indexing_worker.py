@@ -17,7 +17,12 @@ async def process_document(job: Job, token: str | None = None) -> dict[str, str 
         if job.name != "index-document":
             raise ValueError("Unsupported job type.")
         payload = IngestionJobPayload.model_validate(job.data)
-        result = await asyncio.to_thread(index_uploaded_pdf, str(payload.document_id))
+        result = await asyncio.to_thread(
+            index_uploaded_pdf,
+            str(payload.document_id),
+            str(payload.owner_id),
+            str(payload.chat_id),
+        )
     except Exception:
         # BullMQ persists failures. Keep file contents and backend errors out of them.
         raise RuntimeError("Document indexing failed.") from None

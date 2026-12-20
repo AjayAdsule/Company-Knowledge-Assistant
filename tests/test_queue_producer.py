@@ -24,7 +24,11 @@ def producer(monkeypatch):
         return queue
 
     monkeypatch.setattr(ingestion_queue, "Queue", factory)
-    payload = IngestionJobPayload(document_id=document_id)
+    payload = IngestionJobPayload(
+        document_id=document_id,
+        owner_id="8e2a6fe3-4331-4a7c-a86f-e364cf514480",
+        chat_id="7e2a6fe3-4331-4a7c-a86f-e364cf514480",
+    )
     settings = QueueSettings(_env_file=None, ingestion_queue_name="test-ingestion")
     return queue, names, payload, settings
 
@@ -35,7 +39,7 @@ def test_producer_returns_job_id_and_sends_json_payload(producer):
     assert names == ["test-ingestion"]
     queue.add.assert_awaited_once_with(
         "index-document",
-        {"document_id": str(payload.document_id)},
+        payload.model_dump(mode="json"),
         {
             "jobId": f"index-{payload.document_id}",
             "attempts": 1,

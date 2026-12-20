@@ -26,30 +26,42 @@ def pdf_bytes() -> bytes:
     return output.getvalue()
 
 
-def test_upload_document_rejects_non_pdf_content_type():
+def test_upload_document_rejects_non_pdf_content_type(monkeypatch):
+    monkeypatch.setattr(
+        "company_rag.controllers.upload_document.find_owned_chat", lambda *args: object()
+    )
     with TestClient(validation_app()) as client:
         response = client.post(
             "/upload-document",
+            data={"chat_id": "9e2a6fe3-4331-4a7c-a86f-e364cf514480"},
             files={"file": ("notes.txt", b"text", "text/plain")},
         )
 
     assert response.status_code == 415
 
 
-def test_upload_document_rejects_malformed_pdf():
+def test_upload_document_rejects_malformed_pdf(monkeypatch):
+    monkeypatch.setattr(
+        "company_rag.controllers.upload_document.find_owned_chat", lambda *args: object()
+    )
     with TestClient(validation_app()) as client:
         response = client.post(
             "/upload-document",
+            data={"chat_id": "9e2a6fe3-4331-4a7c-a86f-e364cf514480"},
             files={"file": ("broken.pdf", b"not a pdf", "application/pdf")},
         )
 
     assert response.status_code == 400
 
 
-def test_upload_document_rejects_empty_text_pdf():
+def test_upload_document_rejects_empty_text_pdf(monkeypatch):
+    monkeypatch.setattr(
+        "company_rag.controllers.upload_document.find_owned_chat", lambda *args: object()
+    )
     with TestClient(validation_app()) as client:
         response = client.post(
             "/upload-document",
+            data={"chat_id": "9e2a6fe3-4331-4a7c-a86f-e364cf514480"},
             files={"file": ("empty.pdf", pdf_bytes(), "application/pdf")},
         )
 

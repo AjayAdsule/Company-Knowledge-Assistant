@@ -45,13 +45,16 @@ class PdfIndexingService:
         pdf_path = document_repository.resolve_policy(document_id)
         return self._index_pdf_file(document_id, pdf_path)
 
-    def index_uploaded_pdf(self, document_id: str) -> PdfIndexingResult:
+    def index_uploaded_pdf(
+        self, document_id: str, owner_id: str, chat_id: str
+    ) -> PdfIndexingResult:
         """Index an internal upload ID into a collection excluded from policy search."""
         pdf_path = document_repository.resolve_upload(document_id)
         return self._index_pdf_file(
             str(UUID(document_id)),
             pdf_path,
             collection_name=vector_repository.UPLOAD_COLLECTION_NAME,
+            metadata={"owner_id": owner_id, "chat_id": chat_id},
         )
 
     def _index_pdf_file(
@@ -60,6 +63,7 @@ class PdfIndexingService:
         pdf_path: Path,
         *,
         collection_name: str = vector_repository.COLLECTION_NAME,
+        metadata: dict[str, str] | None = None,
     ) -> PdfIndexingResult:
         try:
             text_pages = load_pdf(pdf_path)
@@ -87,6 +91,7 @@ class PdfIndexingService:
                 text_chunks,
                 chunk_vectors,
                 collection_name=collection_name,
+                metadata=metadata,
             )
         return PdfIndexingResult(document_id, len(text_pages), len(text_chunks))
 
@@ -107,7 +112,7 @@ def index_policy_pdf(document_id: str) -> PdfIndexingResult:
         return service.index_policy_pdf(document_id)
 
 
-def index_uploaded_pdf(document_id: str) -> PdfIndexingResult:
-    """Resolve and index one stored upload with a scoped Qdrant connection."""
+def index_uploaded_pdf(document_id: str, owner_id: str, chat_id: str) -> PdfIndexingResult:
+    """Index a stored upload with server-verified owner and chat metadata."""
     with open_pdf_indexer() as service:
-        return service.index_uploaded_pdf(document_id)
+        return service.index_uploaded_pdf(document_id, owner_id, chat_id)

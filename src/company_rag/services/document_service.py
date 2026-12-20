@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from company_rag.repositories import document_repository
+from company_rag.repositories import document_repository, user_repository
 from company_rag.repositories.job_repository import find_job_state
 from company_rag.schemas.document import DocumentEnqueueResponse, QueuedDocumentResponse
 from company_rag.schemas.job import IngestionJobPayload
@@ -60,14 +60,12 @@ def store_pdf(
 
 
 def store_owned_pdf(
-    db, owner_id: str, filename: str | None, content_type: str | None, content: bytes
+    db, owner_id: str, chat_id: str, filename: str | None, content_type: str | None, content: bytes
 ):
     """Persist ownership or compensate by removing this newly created file."""
-    from company_rag.repositories import user_repository
-
     metadata = store_pdf(filename, content_type, content)
     try:
-        user_repository.record_upload(db, str(metadata["document_id"]), owner_id)
+        user_repository.record_upload(db, str(metadata["document_id"]), owner_id, chat_id)
     except Exception:
         db.rollback()
         document_repository.resolve_upload(str(metadata["document_id"])).unlink(missing_ok=True)
@@ -76,14 +74,14 @@ def store_owned_pdf(
 
 
 async def upload_and_enqueue_pdf(
-    db, owner_id: str, filename: str | None, content_type: str | None, content: bytes
+    db, owner_id: str, chat_id: str, filename: str | None, content_type: str | None, content: bytes
 ) -> QueuedDocumentResponse:
     """Save the file and ownership before submitting its ID for indexing."""
     metadata = await asyncio.to_thread(
-        store_owned_pdf, db, owner_id, filename, content_type, content
+        store_owned_pdf, db, owner_id, chat_id, filename, content_type, content
     )
     document_id = str(metadata["document_id"])
-    payload = IngestionJobPayload(document_id=document_id)
+    payload = IngestionJobPayload(document_id=document_id, owner_id=owner_id, chat_id=chat_id)
     try:
         job_id = await enqueue_document(payload)
     except EnqueueError:
@@ -95,7 +93,12 @@ async def upload_and_enqueue_pdf(
 async def retry_document_enqueue(db, owner_id: str, document_id: str) -> DocumentEnqueueResponse:
     """Submit a missing job or return an existing pending job for an owned upload."""
     await asyncio.to_thread(owned_metadata, db, owner_id, document_id)
-    payload = IngestionJobPayload(document_id=document_id)
+    upload_row = user_repository.find_owned_upload(db, document_id, owner_id)
+    if upload_row is None:
+        raise document_repository.DocumentError("Document was not found.")
+    payload = IngestionJobPayload(
+        document_id=document_id, owner_id=owner_id, chat_id=upload_row.chat_id
+    )
     job_id = f"index-{payload.document_id}"
     try:
         existing = await find_job_state(job_id)
