@@ -17,3 +17,11 @@ class ChatResponse(BaseModel):
     chat_id: str
     title: str
     created_at: datetime
+
+
+class ChatDocumentResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: str
+    filename: str
+    content_type: str = "application/pdf"

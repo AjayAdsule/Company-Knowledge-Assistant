@@ -1,0 +1,21 @@
+meta {
+  name: Retrieve chunks from chat
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/documents/{{chatId}}/retrieve
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "question": "Which technical skills are listed?"
+  }
+}

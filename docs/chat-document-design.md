@@ -40,6 +40,8 @@ backend always combines it with the authenticated user ID for authorization.
 1. `POST /chats` creates a chat for the authenticated user and returns its ID.
    `GET /chats` lists that user's chat IDs, titles, and creation times for a
    client chat switcher; the query is always filtered by the authenticated user.
+   `GET /chats/{chat_id}/documents` lists original filenames and document IDs
+   attached to an owned chat, so the client can label its files.
 2. `POST /upload-document` accepts that `chat_id` with the PDF. The API checks
    ownership, saves the PDF, records its document/owner/chat relationship in
    PostgreSQL, and queues an indexing job.
@@ -64,11 +66,35 @@ This is a similarity heuristic, not a confidence score. Similarity values for
 relevant and unrelated text can overlap, so the cutoff needs evaluation against
 real examples and does not fully classify out-of-scope questions.
 
+## Record a generic retrieval baseline
+
+Create a JSON file with a small set of questions that apply to the files in a
+single chat:
+
+```json
+[
+  {"question_id": "Q01", "question": "Which programming languages are listed?"},
+  {"question_id": "Q02", "question": "How many years of experience are shown?"}
+]
+```
+
+Run the baseline command with that chat ID:
+
+```bash
+uv run company-rag baseline --chat-id <chat_id> --questions-file questions.json
+```
+
+The command searches only that chat's uploaded files and prints JSON containing
+each question, elapsed time, and returned chunk IDs, source document IDs, pages,
+and scores. The same question file can later compare a retrieval strategy with
+the original search. It does not call an LLM or include retrieved chunk text.
+
 ## Migration and old records
 
-`uv run alembic upgrade head` applies migration `0002_chats`. It creates the
-chat table and adds a nullable `chat_id` column to existing upload rows so the
-migration preserves prior data. New uploads must be associated with a valid
+`uv run alembic upgrade head` applies migrations through `0003_uploaded_filenames`.
+They create the chat table, add a nullable `chat_id` column to existing upload
+rows, and store the original filename for new uploads. The migrations preserve
+prior data. New uploads must be associated with a valid
 chat. Existing rows, local PDF files, and Qdrant vectors are not deleted. Old
 rows without chat association are not returned by chat-scoped retrieval unless
 someone deliberately assigns them to a chat and reindexes metadata.

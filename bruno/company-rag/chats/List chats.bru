@@ -1,0 +1,15 @@
+meta {
+  name: List my chats
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/chats
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

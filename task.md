@@ -7,9 +7,12 @@ code. Connect it to an upload API and BullMQ worker, then add the advanced
 retrieval techniques from [this GitHub repository](https://github.com/piyushgarg-dev/advance-rag-pipeline/tree/3b8528262f3cb21087c626bbe6b119b7e101dcf0).
 
 Finish the BullMQ upload, worker, status and recovery section before resuming
-advanced retrieval. The B1 baseline code already written remains parked and
-unverified; do not remove it or begin more query work until the user asks.
-Uploaded-document retrieval and A7 acceptance also remain open.
+advanced retrieval. A7 chat-scoped direct retrieval is implemented. B1 is a
+generic uploaded-document baseline: provide a chat ID and labeled questions in
+JSON so results can be compared for that chat's files. The first user-run
+baseline returned no hits for all three resume questions; confirm the selected
+chat has the resume before drawing conclusions. Advanced retrieval remains
+paused until a useful baseline is recorded and reviewed.
 
 **Teach and implement one small step at a time:**
 
@@ -142,8 +145,9 @@ Generate and validate the answer
 
 A question searches existing document vectors. It does not load, chunk or index
 the PDF again. Keep existing input checks and backend access restrictions around
-this flow. Before changing retrieval, record original-query results on a small,
-fixed set of supported policy questions so each strategy can be compared fairly.
+this flow. Before changing retrieval, record original-query results for a
+small, fixed question set relevant to one uploaded-document chat so each
+strategy can be compared fairly.
 
 ### Step 7: query rewriting
 

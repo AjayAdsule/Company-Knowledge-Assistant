@@ -27,8 +27,12 @@ IDs. Failed worker errors are sanitized. The user reported the local happy path
 works; the live diagnostic confirms Redis connectivity. No automatic job or PDF
 deletion exists, so a production retention/cleanup policy remains open.
 
-The user asked to keep query work paused. B1 baseline code is parked and
-unverified. Ask before moving to query rewriting, HyDE or other query work.
+The user resumed B1. The generic chat-scoped baseline command was run against
+chat `4fc139b8-9594-4d0f-92b6-911ba36958c1` with three resume questions; all
+three results had empty hit lists. Verify that the selected chat contains the
+resume before interpreting that baseline. Keep query rewriting, step-back,
+HyDE and other advanced strategies paused until a useful baseline is recorded
+and reviewed. Relevance cutoff tuning remains open.
 A7 is implemented as chat-scoped direct retrieval, per user direction.
 Chat creation, chat-linked uploads, owner/chat Qdrant metadata and retrieval
 are implemented in code with an additive migration. Retrieval now filters weak
@@ -40,6 +44,14 @@ vectors were preserved.
 The authenticated `GET /chats` route now lists only the current user's chats
 with titles and creation times for client switching; ownership is covered by
 an API test.
+`GET /chats/{chat_id}/documents` now lists original filenames and document IDs
+for an owned chat. Migration `0003_uploaded_filenames` persists filenames; the
+user must apply migrations before using this route.
+The user confirmed that a new resume appears with its original filename; two
+older uploads show `upload.pdf` because those names were never persisted.
+Bruno requests and a local environment template are available under
+`bruno/company-rag`; the environment values and uploaded file path need local
+setup. A resume question file is at `questions.json`.
 
 When the user asks “what is next,” explain the next small slice and wait for
 an implementation request. Write tests and run checks when requested. Commit
@@ -57,7 +69,7 @@ functions and their logic after coding.
 | A5b–A5c: enqueue and worker | Local flow user-reported; offline worker, queue and repeat-indexing tests pass |
 | A6: owner-scoped job status and recovery | Offline route/recovery tests pass; live Redis diagnostic passes; production retention open |
 | A7: uploaded PDF retrieval and end-to-end answer | Chat-scoped direct chunks implemented; user review and requested verification pending; generated answer intentionally omitted per user direction |
-| B1: original-query retrieval baseline | CLI recorder implemented; live results pending |
+| B1: generic uploaded-document retrieval baseline | Command implemented and user-run once; selected chat returned no hits, chat/file association needs confirmation |
 | B2–B7: advanced retrieval strategies | Planned, one slice at a time |
 
 ## Other open work

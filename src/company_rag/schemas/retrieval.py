@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class RetrievedChunk(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    chunk_id: str
     text: str
     source: str
     page: int = Field(ge=1)

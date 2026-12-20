@@ -1,10 +1,17 @@
 """Create and list the authenticated user's chats."""
 
-from fastapi import APIRouter
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException
 
 from company_rag.controllers.auth import CurrentUser, Db
-from company_rag.repositories.user_repository import create_chat, list_owned_chats
-from company_rag.schemas.chat import ChatResponse, CreateChatRequest
+from company_rag.repositories.user_repository import (
+    create_chat,
+    find_owned_chat,
+    list_chat_uploads,
+    list_owned_chats,
+)
+from company_rag.schemas.chat import ChatDocumentResponse, ChatResponse, CreateChatRequest
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -15,6 +22,18 @@ def list_chats(user: CurrentUser, db: Db) -> list[ChatResponse]:
     return [
         ChatResponse(chat_id=chat.id, title=chat.title, created_at=chat.created_at)
         for chat in list_owned_chats(db, user.id)
+    ]
+
+
+@router.get("/{chat_id}/documents", response_model=list[ChatDocumentResponse])
+def list_chat_documents(chat_id: UUID, user: CurrentUser, db: Db) -> list[ChatDocumentResponse]:
+    """List filenames attached to an owned chat without exposing other users' files."""
+    parsed_chat_id = str(chat_id)
+    if find_owned_chat(db, parsed_chat_id, user.id) is None:
+        raise HTTPException(404, "Chat was not found.")
+    return [
+        ChatDocumentResponse(document_id=upload.id, filename=upload.filename)
+        for upload in list_chat_uploads(db, parsed_chat_id, user.id)
     ]
 
 

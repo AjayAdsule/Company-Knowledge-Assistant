@@ -29,6 +29,7 @@ class UploadedDocument(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id"), nullable=False, index=True)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False, default="upload.pdf")
 
 
 class Chat(Base):

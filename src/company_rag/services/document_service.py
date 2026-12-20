@@ -65,7 +65,9 @@ def store_owned_pdf(
     """Persist ownership or compensate by removing this newly created file."""
     metadata = store_pdf(filename, content_type, content)
     try:
-        user_repository.record_upload(db, str(metadata["document_id"]), owner_id, chat_id)
+        user_repository.record_upload(
+            db, str(metadata["document_id"]), owner_id, chat_id, str(metadata["filename"])
+        )
     except Exception:
         db.rollback()
         document_repository.resolve_upload(str(metadata["document_id"])).unlink(missing_ok=True)
@@ -128,12 +130,13 @@ def owned_metadata(db, owner_id: str, document_id: str):
     """Check ownership before touching document storage."""
     from company_rag.repositories import user_repository
 
-    if user_repository.find_owned_upload(db, document_id, owner_id) is None:
+    upload = user_repository.find_owned_upload(db, document_id, owner_id)
+    if upload is None:
         raise document_repository.DocumentError("Document was not found.")
     path = document_repository.resolve_upload(document_id)
     return {
         "document_id": document_id,
-        "filename": "upload.pdf",
+        "filename": upload.filename,
         "content_type": "application/pdf",
         "size_bytes": path.stat().st_size,
         "status": "stored",

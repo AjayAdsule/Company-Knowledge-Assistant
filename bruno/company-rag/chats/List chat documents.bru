@@ -1,0 +1,19 @@
+meta {
+  name: List documents in chat
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/chats/{{chatId}}/documents
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+vars:pre-request {
+  chatId: 50c6c5fe-f1ef-4481-ac6c-de49b61ff847
+}

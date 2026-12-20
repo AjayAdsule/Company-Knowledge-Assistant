@@ -1,58 +1,83 @@
-"""Record the current policy retrieval behavior before strategy changes."""
+"""Record baseline retrieval results for questions about one uploaded-document chat."""
 
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 from time import perf_counter
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
 
 from company_rag.core.config import EmbeddingSettings
-from company_rag.repositories.vector_repository import COLLECTION_NAME
+from company_rag.repositories import user_repository, vector_repository
 from company_rag.schemas.retrieval_baseline import (
     BaselineHit,
     BaselineQuestionResult,
     RetrievalBaseline,
 )
-from company_rag.services.retrieval_service import retrieve_chunks
-
-BASELINE_QUESTIONS = (
-    ("B01", "How many annual leave days do full-time employees receive per calendar year?"),
-    ("B02", "Within how many days must I submit an expense claim?"),
-    ("B03", "When must a new hire complete security awareness training?"),
-    (
-        "B04",
-        "How many days per week may full-time employees work remotely after completing probation?",
-    ),
-    ("B05", "What is the minimum password length?"),
-)
+from company_rag.services.uploaded_document_retrieval_service import retrieve_chat_documents
 
 
-def record_retrieval_baseline() -> RetrievalBaseline:
-    """Run fixed questions through the same guarded retrieval path as policy answers."""
+class BaselineQuestion(BaseModel):
+    """One stable question label and question text supplied in a JSON file."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    question_id: str = Field(min_length=1, max_length=40)
+    question: str = Field(min_length=1, max_length=2000)
+
+
+def load_baseline_questions(path: Path) -> list[BaselineQuestion]:
+    """Read a nonempty JSON array of uniquely labeled questions."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, list) or not raw:
+            raise ValueError("Question file must contain a nonempty JSON array.")
+        questions = [BaselineQuestion.model_validate(item) for item in raw]
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise ValueError("Could not read valid baseline questions from the JSON file.") from exc
+    identifiers = [item.question_id for item in questions]
+    if len(set(identifiers)) != len(identifiers):
+        raise ValueError("Question IDs in the baseline file must be unique.")
+    return questions
+
+
+def record_chat_retrieval_baseline(
+    db: Session, chat_id: str, questions: list[BaselineQuestion]
+) -> RetrievalBaseline:
+    """Measure direct retrieval for one chat's files without calling an LLM."""
+    canonical_chat_id = str(UUID(chat_id))
+    chat = user_repository.find_chat(db, canonical_chat_id)
+    if chat is None:
+        raise ValueError("Chat was not found.")
+
     results = []
-    for question_id, question in BASELINE_QUESTIONS:
+    for item in questions:
         started = perf_counter()
-        points = retrieve_chunks(question)
+        response = retrieve_chat_documents(db, chat.owner_id, canonical_chat_id, item.question)
         elapsed_ms = (perf_counter() - started) * 1000
-        hits = []
-        for point in points:
-            payload = point.payload or {}
-            hits.append(
-                BaselineHit(
-                    chunk_id=str(point.id),
-                    source=payload["source"],
-                    page=payload["page"] + 1,
-                    score=point.score,
-                )
+        hits = [
+            BaselineHit(
+                chunk_id=point.id,
+                source=point.source,
+                page=point.page,
+                score=point.score,
             )
+            for point in response.chunks
+        ]
         results.append(
             BaselineQuestionResult(
-                question_id=question_id,
-                question=question,
+                question_id=item.question_id,
+                question=item.question,
                 elapsed_ms=elapsed_ms,
                 hits=hits,
             )
         )
     return RetrievalBaseline(
         recorded_at=datetime.now(UTC),
-        collection=COLLECTION_NAME,
+        collection=vector_repository.UPLOAD_COLLECTION_NAME,
         embedding_model=EmbeddingSettings().embedding_model,
+        chat_id=canonical_chat_id,
         results=results,
     )

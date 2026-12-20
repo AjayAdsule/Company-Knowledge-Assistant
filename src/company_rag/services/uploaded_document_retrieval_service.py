@@ -26,6 +26,7 @@ def retrieve_chat_documents(db, owner_id: str, chat_id: str, question: object):
     minimum_score = RetrievalSettings().minimum_chunk_score
     chunks = [
         RetrievedChunk(
+            chunk_id=str(point.id),
             text=str(point.payload["text"]),
             source=str(point.payload["source"]),
             page=int(point.payload["page"]) + 1,

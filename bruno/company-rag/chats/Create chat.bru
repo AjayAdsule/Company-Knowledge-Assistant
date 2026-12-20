@@ -1,0 +1,21 @@
+meta {
+  name: Create chat
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/chats
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "title": "Resume review"
+  }
+}

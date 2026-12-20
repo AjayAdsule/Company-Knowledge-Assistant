@@ -1,0 +1,14 @@
+[
+  {
+    "question_id": "Q01",
+    "question": "How many years of work experience are listed on the resume?"
+  },
+  {
+    "question_id": "Q02",
+    "question": "Which technical skills are listed on the resume?"
+  },
+  {
+    "question_id": "Q03",
+    "question": "Which previous companies are listed on the resume?"
+  }
+]

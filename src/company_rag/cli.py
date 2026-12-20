@@ -4,11 +4,13 @@ import argparse
 import asyncio
 import json
 import sys
+from pathlib import Path
 
 from pydantic import ValidationError
 
 from company_rag.core.authorization import AuthorizationError
 from company_rag.core.config import Settings
+from company_rag.core.database import session_factory
 from company_rag.core.logger import invoke_model
 from company_rag.guardrails.input import validate_question
 from company_rag.guardrails.output import CitationValidationError
@@ -142,6 +144,21 @@ def leave_command(args: argparse.Namespace) -> None:
             print(f"Source: {answer.source}")
 
 
+def record_baseline(chat_id: str, questions_file: str) -> int:
+    """Print a JSON baseline for an uploaded-document chat and question set."""
+    try:
+        questions = retrieval_baseline_service.load_baseline_questions(Path(questions_file))
+        with session_factory()() as db:
+            baseline = retrieval_baseline_service.record_chat_retrieval_baseline(
+                db, chat_id, questions
+            )
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(baseline.model_dump_json(indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -153,7 +170,11 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("ask", help="Ask a policy question with checked citations")
     commands.add_parser("prompt", help="Inspect the prompt and retrieved evidence")
     commands.add_parser("retrieve", help="Inspect matches for the sample HR question")
-    commands.add_parser("baseline", help="Record fixed policy retrieval results for comparison")
+    baseline = commands.add_parser("baseline", help="Record retrieval results for an uploaded chat")
+    baseline.add_argument(
+        "--chat-id", required=True, help="Chat ID whose uploaded files are searched"
+    )
+    baseline.add_argument("--questions-file", required=True, help="JSON array of labeled questions")
     session = commands.add_parser("session", help="Inspect a fictional local identity")
     session.add_argument("demo_user", nargs="?", default="E002")
     demo = argparse.ArgumentParser(add_help=False)
@@ -181,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "index":
             index_policies(args.document)
         elif args.command == "baseline":
-            print(retrieval_baseline_service.record_retrieval_baseline().model_dump_json(indent=2))
+            return record_baseline(args.chat_id, args.questions_file)
         elif args.command in {"ask", "prompt", "retrieve"}:
             policy_command(args.command)
         else:
@@ -215,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "index":
             message = "Indexing failed. Check PDF access, embeddings and local Qdrant."
         elif args.command in {"ask", "prompt", "retrieve", "baseline"}:
-            message = "Policy retrieval failed. Check local Qdrant and embedding settings."
+            message = "Document retrieval failed. Check PostgreSQL, Qdrant and embedding settings."
         else:
             message = "Leave lookup failed. Check demo data and model settings."
         print(message, file=sys.stderr)

@@ -29,4 +29,5 @@ class RetrievalBaseline(BaseModel):
     recorded_at: datetime
     collection: str
     embedding_model: str
+    chat_id: str
     results: list[BaselineQuestionResult]
