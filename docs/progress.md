@@ -37,6 +37,9 @@ matches with configurable `MINIMUM_CHUNK_SCORE` (default 0.35). See
 Ruff lint and formatting checks passed for changed files. Repository-wide format
 still flags only the paused weather exercise. Existing database rows, files and
 vectors were preserved.
+The authenticated `GET /chats` route now lists only the current user's chats
+with titles and creation times for client switching; ownership is covered by
+an API test.
 
 When the user asks “what is next,” explain the next small slice and wait for
 an implementation request. Write tests and run checks when requested. Commit

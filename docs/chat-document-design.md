@@ -38,6 +38,8 @@ backend always combines it with the authenticated user ID for authorization.
 ## Upload and retrieval flow
 
 1. `POST /chats` creates a chat for the authenticated user and returns its ID.
+   `GET /chats` lists that user's chat IDs, titles, and creation times for a
+   client chat switcher; the query is always filtered by the authenticated user.
 2. `POST /upload-document` accepts that `chat_id` with the PDF. The API checks
    ownership, saves the PDF, records its document/owner/chat relationship in
    PostgreSQL, and queues an indexing job.

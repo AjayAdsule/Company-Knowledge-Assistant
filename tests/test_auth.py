@@ -66,6 +66,22 @@ def test_register_login_me_and_duplicate(auth_client):
         assert "long-secret-password" not in account.password_hash
 
 
+def test_chat_list_returns_only_signed_in_users_chats(auth_client):
+    client, _, _ = auth_client
+    alice = register_login(client)
+    bob = register_login(client, "bob@example.com")
+    alice_chat = client.post("/chats", headers=alice, json={"title": "Alice chat"}).json()
+    client.post("/chats", headers=bob, json={"title": "Bob chat"})
+
+    response = client.get("/chats", headers=alice)
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["chat_id"] == alice_chat["chat_id"]
+    assert response.json()[0]["title"] == "Alice chat"
+    assert client.get("/chats").status_code == 401
+
+
 def test_bad_login_and_validation(auth_client):
     client, _, _ = auth_client
     register_login(client)
