@@ -6,6 +6,11 @@ Reuse our working PDF loading, chunking, embedding, Qdrant indexing and answer
 code. Connect it to an upload API and BullMQ worker, then add the advanced
 retrieval techniques from [this GitHub repository](https://github.com/piyushgarg-dev/advance-rag-pipeline/tree/3b8528262f3cb21087c626bbe6b119b7e101dcf0).
 
+Finish the BullMQ upload, worker, status and recovery section before resuming
+advanced retrieval. The B1 baseline code already written remains parked and
+unverified; do not remove it or begin more query work until the user asks.
+Uploaded-document retrieval and A7 acceptance also remain open.
+
 **Teach and implement one small step at a time:**
 
 Explain it → implement it → walk through the result → review with me
@@ -91,9 +96,10 @@ Create `GET /jobs/{id}` so the uploader can see waiting, running, completed or
 failed status. Use a documented mapping from BullMQ states.
 
 The route and offline tests are written. The user reports the local status flow
-works. After this pause, review the remaining failure, duplicate-delivery,
-retention and cleanup checks before marking A6 complete. See progress.md for
-the latest verification record; do not repeat status tracking here.
+works. Recovery now distinguishes absent, pending and finished jobs; repeat
+indexing, safe failures and ownership have offline coverage. The local BullMQ
+section is ready for review. Automatic retention and cleanup remain future
+production lifecycle work. See progress.md for verification evidence.
 
 **Check:** cover pending, completed, failed and missing/expired jobs. Enforce
 ownership for upload/document/job access and return safe errors without server

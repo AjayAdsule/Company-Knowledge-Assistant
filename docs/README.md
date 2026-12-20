@@ -3,7 +3,7 @@
 Start with these pages:
 
 1. [Set up and run the project](../README.md)
-2. [Understand PDF upload, queue, worker and status](upload.md)
+2. [Understand PDF upload, queue, worker and status](upload.md) — [BullMQ walkthrough](components/ingestion-queue.md)
 3. [See what is done and what comes next](progress.md)
 4. [Understand the code structure](architecture.md)
 

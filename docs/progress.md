@@ -11,21 +11,25 @@ check `GET /jobs/{job_id}`. The user reports that the local upload/worker/status
 flow works. This report does not include job IDs, worker failure evidence, or a
 Qdrant retrieval result.
 
-**Latest offline check:** 351 tests passed. Ruff lint and formatting pass for
-new/changed application and test files. Repository-wide lint still finds three
-older long lines in `controllers/upload_document.py`,
-`services/pdf_indexing_service.py`, and `tests/test_indexing.py`. Full formatting
-also flags `services/document_service.py` and the paused weather exercise.
-The weather exercise is intentionally untouched.
+**Latest check:** 362 offline tests passed; `uv sync` and repository-wide Ruff
+lint passed. Full Ruff formatting flags only the paused weather exercise, which
+remains untouched. A live Redis diagnostic job was added, read back in waiting
+state and removed. The user reports a working local upload/worker/status flow
+and a failed-job observation; the latter's exact HTTP response was not supplied.
 
 ## Next checkpoint
 
-Discuss and verify the remaining A6 failure and retention cases: missing/failed
-jobs, duplicate delivery, what stays in Redis, and when uploaded files are
-cleaned up. The user reported a failed job during a local check; its exact HTTP
-response and recovery behavior were not recorded. Do not mark these cases as
-accepted without evidence. Then begin A7: upload → completed job → Qdrant
-vectors → owner-authorized retrieval from that PDF → supported answer.
+The BullMQ upload, worker, recovery and owner-scoped status paths are locally
+implemented and covered by offline tests. Recovery returns existing waiting or
+running jobs, gives 409 for completed or failed jobs, and enqueues an absent
+job. Repeating indexing of the same uploaded PDF keeps the same Qdrant point
+IDs. Failed worker errors are sanitized. The user reported the local happy path
+works; the live diagnostic confirms Redis connectivity. No automatic job or PDF
+deletion exists, so a production retention/cleanup policy remains open.
+
+The user asked to keep query work paused. B1 baseline code is parked and
+unverified. Ask before moving to query rewriting, HyDE or other query work.
+A7 owner-authorized uploaded-document retrieval remains open.
 
 When the user asks “what is next,” explain the next small slice and wait for
 an implementation request. Write tests and run checks when requested. Commit
@@ -40,10 +44,11 @@ functions and their logic after coding.
 | A3: FastAPI health and PDF upload validation | Implemented |
 | A4: local storage, accounts, JWT, ownership | Implemented; local checks recorded |
 | A5a: Redis and BullMQ connection | Verified locally |
-| A5b–A5c: enqueue and worker | Code and offline tests pass; failure/duplicate acceptance open |
-| A6: owner-scoped job status | Code and offline tests pass; user reports local flow works; remaining acceptance open |
+| A5b–A5c: enqueue and worker | Local flow user-reported; offline worker, queue and repeat-indexing tests pass |
+| A6: owner-scoped job status and recovery | Offline route/recovery tests pass; live Redis diagnostic passes; production retention open |
 | A7: uploaded PDF retrieval and end-to-end answer | Not implemented |
-| B1–B7: advanced retrieval strategies | Planned, after A7 |
+| B1: original-query retrieval baseline | CLI recorder implemented; live results pending |
+| B2–B7: advanced retrieval strategies | Planned, one slice at a time |
 
 ## Other open work
 
@@ -54,7 +59,7 @@ functions and their logic after coding.
 
 Historical verification and earlier decisions are in the [progress archive](reference/progress-history.md).
 
-## Documentation and code audit (uncommitted)
+## Documentation and code audit — committed
 
 The root README and docs home now point to setup, one current upload diagram,
 this short tracker and architecture. Past session logs moved to
@@ -66,4 +71,62 @@ The long component and reference guides remain available for focused reading.
 The production modules inspected are used by the CLI, API, worker, tests, or
 explicit public interfaces. No production code was removed without evidence it
 was unused. This cleanup changes documentation only. All 127 local Markdown links and diff whitespace were checked; application tests and Ruff were not run because the
-user has not requested verification for this documentation task. No commit.
+user had not requested verification for that documentation task. Committed as
+`a170d00`; no push.
+
+## BullMQ closeout and B1 preparation
+
+The user asked to move promptly from BullMQ to query rewriting, HyDE and related
+retrieval work. The queue, worker and owner-scoped status API already exist;
+their error and retention behavior is documented in the queue guide. Completed
+and failed jobs, and uploaded PDF files, currently remain until manual cleanup.
+This is an explicit current behavior, not production retention acceptance.
+
+Added `company-rag baseline` for B1. It runs five fixed supported questions
+through the existing validation/classifier/embedding/Qdrant path and emits JSON
+with query ID, question, elapsed time, chunk ID, source, page and score. It
+records collection and embedding model ID but no chunk text, prompts or keys.
+The fixed questions match the historical B01–B05 policy set. The command has
+not been executed; live classifier calls and Qdrant access are required. No
+tests or Ruff checks were run because the user has not asked for verification.
+No commit was made. A6 and A7 acceptance remain open while B1 takes priority.
+
+## BullMQ priority restored
+
+The user clarified that BullMQ must be finished before any query work. The B1
+baseline files and CLI command remain as written but are parked; do not run or
+extend them yet. The recovery endpoint now reads the existing job after checking
+upload ownership. It returns the existing ID for waiting/running work, returns
+409 for completed/failed jobs, and submits only when the job is absent. Invalid
+stored payloads or queue failures return safe 503. This prevents the recovery
+route from claiming a failed job was newly submitted. Completed/failed jobs and
+PDFs remain stored indefinitely pending an explicit lifecycle policy.
+
+This change was initially unverified. The later verification below supersedes
+that status. No commit or push was made.
+
+## BullMQ verification after recovery change
+
+The user authorized verification. Added tests for the recovery route's absent,
+waiting, active, completed, failed and unknown job states; other-owner denial
+before queue access; and safe 503 on Redis errors while preserving the PDF.
+Added worker success/failure checks and repeated uploaded-PDF indexing against
+isolated local Qdrant storage. The repeated run kept the same chunk IDs and
+point count. No live provider calls were made by these tests.
+
+`uv sync` passed, 362 offline tests passed, Ruff lint passed, and
+`git diff --check` passed. Full formatting still flags only the untouched
+weather learning exercise. Live `company-rag queue-check` successfully added,
+read and removed a diagnostic Redis job. Docker services were observed running.
+The user previously reported that upload → worker → status works locally and
+that a failure occurred during their manual check; the exact failure response
+was not recorded. Local BullMQ implementation and offline verification are
+ready for review. Production job/PDF retention and cleanup remain open. B1
+baseline code remains parked; no query command was run. No commit or push.
+
+## BullMQ reader guide
+
+Rewrote the queue guide as a practical walkthrough of one upload, the functions
+involved, status responses, recovery, duplicate handling, retention and local
+setup. It replaces the old milestone-oriented notes in that guide. Documentation
+only; no runtime code changed and no commit was made.

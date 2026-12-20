@@ -1,80 +1,162 @@
-# Redis and BullMQ ingestion
+# How PDF uploads use BullMQ
 
-> Updated 2026-12-19. A5a connectivity is verified. Producer and worker code
-> are implemented with runtime acceptance pending. Earlier diagnostic evidence
-> below does not verify the newest upload flow.
+[Documentation home](../README.md) · [Upload diagram](../upload.md)
 
-## Summary and purpose
+Imagine several employees uploading long policy PDFs at the same time. Each
+PDF needs to be read, split into smaller pieces, converted into vectors, and
+saved in Qdrant. Doing all of that before replying to the upload request would
+make users wait and keep the API busy.
 
-A5a provisions Redis and a reusable asynchronous BullMQ connection. A producer
-adds a job, Redis holds it, and a separate worker consumes it when started. For example, the
-upload producer submits an internal document ID for indexing.
-The current checkpoint proves queue connectivity with a harmless test job.
+Our API saves the PDF and submits a job. It can then reply with a job ID while
+a separate worker handles indexing. BullMQ coordinates that background work.
+It does not make embedding faster; it lets the API and indexing work run
+independently and gives us a way to track the result.
 
-## Source and flow
+## The four pieces
 
-`compose.yaml`: Redis 7, localhost:6379, persistent redis_data volume, AOF enabled
-and noeviction policy. `core/config.py`: QueueSettings. The async context manager
-`integrations/ingestion_queue.py:open_queue` owns and closes each BullMQ Queue.
-`services/queue_service.py:check_queue` adds, reads and removes a diagnostic job.
-`cli.py` exposes it through the unified CLI.
+| Piece | What it does in this project |
+| --- | --- |
+| Producer | The API code that asks for a PDF to be indexed |
+| Queue | The list of jobs waiting to be processed; ours is named `document-ingestion` |
+| Redis | Stores BullMQ's jobs and their states |
+| Worker | A separate Python process that takes a job and runs our indexing code |
 
-CLI → queue service → BullMQ producer → Redis → read job and waiting state →
-remove that job → close connection. No worker or model calls are involved.
+The original PDF stays on disk. PostgreSQL records who owns it. Qdrant stores
+its text chunks and vectors after indexing. Redis holds the job information.
 
-## Settings and example
+## Follow one upload
 
-The first A5b slice adds `schemas/job.py:IngestionJobPayload`. It requires a
-UUID `document_id` and rejects additional fields. The producer serializes it for BullMQ, and the worker validates received data.
+Suppose Alice uploads `leave-policy.pdf`.
 
-```python
-from company_rag.schemas.job import IngestionJobPayload
-
-payload = IngestionJobPayload(document_id="9e2a6fe3-4331-4a7c-a86f-e364cf514480")
-data = payload.model_dump(mode="json")
-# {"document_id": "9e2a6fe3-4331-4a7c-a86f-e364cf514480"}
-received = IngestionJobPayload.model_validate(data)
+```mermaid
+flowchart TD
+    Upload["Alice uploads a PDF"] --> Save["Validate and save PDF<br/>Record Alice as its owner"]
+    Save --> Queue["Add indexing job to BullMQ / Redis"]
+    Queue --> Response["Return 202 with document_id and job_id"]
+    Queue --> Worker["Worker picks up the job"]
+    Worker --> Read["Read PDF → split text → create vectors"]
+    Read --> Qdrant["Save chunks and vectors in Qdrant"]
+    Qdrant --> Done["Job becomes completed"]
+    Worker -->|Processing error| Failed["Job becomes failed"]
+    Response --> Poll["Alice checks GET /jobs/{job_id}"]
+    Poll --> Status["Verify ownership, then read queue state"]
 ```
 
-The UUID type checks format. It does not establish file existence or ownership.
-The producer uses index-{document_id} as the job ID. This schema itself has no
-settings or network calls.
+**First, the API validates and saves the file.** The request must belong to a
+signed-in user. The PDF must be no larger than 10 MiB, readable, and contain
+searchable text. The server creates a document UUID and saves the file as
+`data/uploads/{document_id}.pdf`. It records Alice's ownership in PostgreSQL.
 
-REDIS_URL defaults to redis://127.0.0.1:6379/0; INGESTION_QUEUE_NAME defaults to
-document-ingestion. QUEUE_OPERATION_TIMEOUT_SECONDS defaults to 5 (maximum 60),
-bounding each operation and shutdown. No model or authentication credentials
-are needed for this CLI check. The local Redis port is bound to localhost.
+**Next, the API creates the job.** Our application chooses the job ID by putting
+`index-` before the document ID. For example:
 
-```sh
-docker compose up -d --wait redis
-uv run company-rag queue-check
+```json
+{
+  "document_id": "9e2a6fe3-4331-4a7c-a86f-e364cf514480"
+}
 ```
 
-Expected output: `Queue check passed: diagnostic job read back in waiting state and removed.`
-The diagnostics queue appends `-diagnostics` to the configured ingestion queue
-name so a future indexing worker cannot consume these checks. Payload contains
-only a diagnostic boolean; a random job ID avoids collisions.
+That is the job's payload. Its job ID would be
+`index-9e2a6fe3-4331-4a7c-a86f-e364cf514480`, and its job type is
+`index-document`. The file bytes are not copied into Redis. After BullMQ confirms
+submission, the API returns **202 Accepted** with both IDs. This means the job
+was submitted; it does not mean the PDF has finished indexing.
 
-## Failures and limits
+**Then the worker indexes the document.** It reads the document ID from the
+job, locates the saved PDF, extracts text, splits it into chunks, creates local
+embeddings, and writes the results to Qdrant's `uploaded_documents` collection.
+The current worker processes one job at a time. Indexing runs in a thread so
+that the worker can keep communicating with Redis while it works.
 
-The first A6 code slice defines a public status response with job ID, document
-ID and waiting/running/completed/failed state. `authorize_job` in
-`services/job_status_service.py` checks the canonical `index-{document UUID}`
-form against the signed-in user's upload record before a future queue read.
-Invalid IDs and other owners receive the same safe not-found error. For example,
-Alice's upload can be resolved for Alice but not Bob. The authenticated
-`GET /jobs/{job_id}` route now checks ownership, reads the retained BullMQ job,
-and returns only job ID, document ID and status. For example, an `active` job
-appears as `running`. `wait`, `waiting`, `delayed`, `prioritized`, and
-`waiting-children` appear as `waiting`; `completed` and `failed` retain their
-names. Missing/expired jobs return 404. Queue failures, malformed payloads and
-unrecognized states return safe 503 responses without raw worker errors.
-The route does not expose the PDF path, job payload, failure reason or result.
+**Finally, Alice checks the result.** `GET /jobs/{job_id}` checks that she owns
+the document before reading Redis. It returns only the job ID, document ID and
+status. Another user cannot use Alice's job ID to read its status.
 
-## Check the local upload-to-status flow
+A successful indexing job does not yet connect the uploaded PDF to our answer
+flow. The existing policy question flow searches `company_policies`; retrieval
+from uploaded documents is still separate work.
 
-Use the configured `.env` and a text-based PDF. In separate terminals from the
-project root:
+## Where the code lives
+
+Paths below are relative to `src/company_rag/`.
+
+| File and function | Logic to follow |
+| --- | --- |
+| `controllers/upload_document.py` → `upload_document()` | Receives the file, calls the upload service, and returns an HTTP response |
+| `services/document_service.py` → `upload_and_enqueue_pdf()` | Saves the PDF and owner first, then asks the queue service to submit its ID |
+| `repositories/document_repository.py` → `save_upload()` | Generates the document ID and writes the PDF to its server-controlled path |
+| `repositories/user_repository.py` → `record_upload()` | Saves the document-to-owner relationship in PostgreSQL |
+| `services/queue_service.py` → `enqueue_document()` | Builds the stable job ID, submits the payload, and checks the returned ID |
+| `integrations/ingestion_queue.py` → `open_queue()` | Opens a BullMQ connection and closes it when the operation ends |
+| `workers/indexing_worker.py` → `process_document()` | Validates the job, calls indexing, and reports a safe failure if processing raises an error |
+| `services/pdf_indexing_service.py` → `index_uploaded_pdf()` | Finds the stored PDF and runs loading, chunking, embedding and vector storage |
+| `services/job_status_service.py` → `get_job_status()` | Checks ownership and converts BullMQ's state into the public API status |
+| `repositories/job_repository.py` → `find_job_state()` | Looks up the job in Redis; returns its payload and state, or `None` if absent |
+| `services/document_service.py` → `retry_document_enqueue()` | Checks an owned upload's existing job before recovering submission |
+
+For example, `find_job_state()` takes a job ID, opens the queue, and waits for
+BullMQ's lookup within the configured timeout. If there is no job, it returns
+`None`. Otherwise it returns the stored payload and the result of `getState()`.
+The connection closes on exit. The service above it handles authorization and
+turns connection failures into safe API errors.
+
+## Understand the status and error responses
+
+| Situation | What the API returns |
+| --- | --- |
+| Job is waiting, delayed or waiting on other work | `waiting` |
+| BullMQ says the job is active | `running` |
+| Worker finished successfully | `completed` |
+| Worker raised an error | `failed` |
+| No valid login token | HTTP 401 |
+| Job is missing, or belongs to another user | HTTP 404 |
+| Queue lookup fails or stored job data is invalid | HTTP 503 |
+
+A failed job is still a successful status lookup: the status endpoint returns
+HTTP 200 with `status: "failed"`. HTTP 503 means the API could not reliably
+obtain the status. Raw worker errors and server paths are not returned.
+
+## Recover an upload when Redis was unavailable
+
+Sometimes the API saves a PDF but cannot confirm that Redis accepted its job.
+It returns HTTP 503 with the saved document ID and keeps the file and owner
+record. A timeout can happen after Redis accepted the job, so deleting the file
+immediately would be unsafe.
+
+The owner can call `POST /documents/{document_id}/enqueue` after Redis recovers:
+
+- If a waiting or running job exists, the API returns its ID with 202.
+- If there is no job, the API submits one using the same ID and returns 202.
+- If the job already completed or failed, the API returns 409. It does not
+  restart that job; use the status endpoint to inspect its state.
+- If Redis still cannot be reached, the API returns 503 and keeps the upload.
+
+This endpoint recovers uncertain submission. It is not a retry button for a
+failed indexing job.
+
+## Duplicate jobs, retries and stored files
+
+Using the same job ID prevents a second queued job with that ID while the
+original remains in Redis. Indexing also uses stable Qdrant point IDs: processing
+the same unchanged document again updates the same points instead of adding
+another copy. Uploading the same PDF twice creates two new document IDs, however;
+we do not currently detect duplicate file contents.
+
+Each job has one processing attempt. The worker allows one stalled-job recovery,
+which is separate from retrying an ordinary indexing failure. A stopped worker
+can leave jobs waiting until a worker starts again. On Ctrl+C, our worker waits
+for active indexing to finish before closing.
+
+Completed and failed jobs are retained. Uploaded PDFs are also retained. There
+is **no automatic cleanup schedule**. This keeps status history and source files
+available, but storage will grow. Before deployment, we need to decide retention
+periods and coordinate deletion of jobs, files, ownership records and vectors.
+Deleting a retained job also removes its job-ID duplicate protection.
+
+## Run it locally
+
+Use the existing `.env` from [project setup](../../README.md). From the project
+root, start the services and API:
 
 ```sh
 docker compose up -d --wait
@@ -82,53 +164,34 @@ uv run alembic upgrade head
 uv run uvicorn company_rag.main:create_app --factory --reload
 ```
 
+In a second terminal, start the worker:
+
 ```sh
 uv run company-rag worker
 ```
 
-Open `http://127.0.0.1:8000/docs`. Register a new test account with
-`POST /auth/register`, then call `POST /auth/login` and use **Authorize** with
-its `access_token`. Upload a text-based PDF with `POST /upload-document`.
-Expect HTTP 202 with `document_id` and `job_id`. Call `GET /jobs/{job_id}` with
-that ID. It should report `waiting` or `running`, then `completed` if indexing
-succeeds (a fast job may already be completed on the first read). A worker
-failure reports `failed`; the public response omits its raw error. Log in as
-another account and request the same job ID: expect 404. A request without a
-token returns 401. A malformed or expired job ID returns 404. API and worker
-must use the same local upload directory and queue settings.
+Open `http://127.0.0.1:8000/docs`, register or log in, and click **Authorize**
+with your access token. Upload a text-based PDF, copy its job ID, and check
+`GET /jobs/{job_id}`. A short job may already be completed on the first check.
+The API and worker must use the same upload directory and queue settings.
 
+These settings are in `.env`:
 
-Unavailable Redis, invalid data/state or timeouts return a nonzero CLI exit with
-a safe error message. Connections close on success and failures. Failed reads
-still attempt job removal. A timeout during add or a Redis outage during cleanup
-can leave a diagnostic job in the diagnostics queue; no ingestion data is affected.
-Queue metadata/event keys may remain after removing the job. No broad queue purge
-or database flush is performed. AOF uses Redis's default every-second fsync, so
-this is not a zero-loss durability guarantee. Preserve redis_data when stopping.
+| Setting | Default |
+| --- | --- |
+| `REDIS_URL` | `redis://127.0.0.1:6379/0` |
+| `INGESTION_QUEUE_NAME` | `document-ingestion` |
+| `QUEUE_OPERATION_TIMEOUT_SECONDS` | `5` |
 
-Uploads return 202 after enqueue confirmation. Queue errors retain the upload
-and return safe 503 with its document ID. POST /documents/{id}/enqueue checks
-ownership and file existence before resubmitting the same job ID. It confirms
-submission, without restarting a failed job. Completed/failed jobs are retained;
-removing them permits a new submission with the same ID.
+For a quick Redis connection check, run `uv run company-rag queue-check`. It
+adds, reads and removes a temporary job in `document-ingestion-diagnostics`.
+It does not prove that PDF indexing works.
 
-Run `uv run company-rag worker` to start the separate worker. It processes one
-job at a time with one processing attempt and one allowed stalled-job recovery.
-SIGINT/SIGTERM waits for active indexing. The worker calls
-services/pdf_indexing_service.py:index_uploaded_pdf in a thread. Uploaded vectors
-are stored in uploaded_documents, outside existing policy search. No authorized
-upload retrieval is implemented yet. The user reports that the local
-upload/worker/status flow works; failure and retention behavior is not yet
-recorded. Offline job-status and repository tests pass without Redis.
+If jobs stay waiting, check that the worker is running with the same queue
+name. If jobs fail, check Qdrant and the embedding model configuration. If upload
+returns 503 with a document ID, use the recovery endpoint once Redis is healthy.
+Stop local containers with `docker compose stop` to preserve their volumes.
 
-## Verification and dependencies
-
-Official BullMQ Python 3.7.1 resolved with Redis Python client 8.1.0 on Python 3.12.
-The client is a BullMQ dependency. Live local check added and read back a waiting
-job, removed it and closed the queue. Docker reports Redis healthy; AOF and
-noeviction verified. 315 offline tests pass, including closure on errors/timeouts,
-cleanup after read failures and sanitized CLI errors. Sync and lint pass; full
-formatting flags only the unchanged weather exercise.
-
-Sources: [official Python API](https://docs.bullmq.io/python/),
-[Redis persistence guidance](https://docs.bullmq.io/guide/going-to-production).
+The current automated checks cover status mapping, ownership, recovery,
+worker error handling and repeated indexing. See [progress](../progress.md)
+for the latest observed results and remaining limits.
