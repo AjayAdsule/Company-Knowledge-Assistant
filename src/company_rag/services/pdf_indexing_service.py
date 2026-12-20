@@ -49,7 +49,9 @@ class PdfIndexingService:
         """Index an internal upload ID into a collection excluded from policy search."""
         pdf_path = document_repository.resolve_upload(document_id)
         return self._index_pdf_file(
-            str(UUID(document_id)), pdf_path, collection_name=vector_repository.UPLOAD_COLLECTION_NAME
+            str(UUID(document_id)),
+            pdf_path,
+            collection_name=vector_repository.UPLOAD_COLLECTION_NAME,
         )
 
     def _index_pdf_file(

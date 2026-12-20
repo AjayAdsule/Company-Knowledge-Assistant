@@ -76,7 +76,9 @@ def test_closes_client_if_loading_fails(monkeypatch, tmp_path):
     (policies / "broken.pdf").write_bytes(b"stub")
     monkeypatch.setattr(document_repository, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(pdf_indexing_service, "create_embeddings", Mock())
-    monkeypatch.setattr(pdf_indexing_service, "load_pdf", Mock(side_effect=ValueError("Invalid PDF")))
+    monkeypatch.setattr(
+        pdf_indexing_service, "load_pdf", Mock(side_effect=ValueError("Invalid PDF"))
+    )
     client = Mock()
     monkeypatch.setattr(vector_repository, "QdrantClient", Mock(return_value=client))
 
