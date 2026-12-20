@@ -8,7 +8,7 @@ that matches the work you are doing.
 | Need | Page |
 | --- | --- |
 | Current status and next task | [Progress tracker](progress.md) |
-| Resume a session | [Project handoff](project-handoff.md) |
+| Resume a session | [Progress tracker](progress.md) and [task instructions](../task.md) |
 | System boundaries | [Architecture](architecture.md) |
 | Old filename lookup | [File map](file-map.md) |
 | Run the project | [Project README](../README.md) |

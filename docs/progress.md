@@ -1,6 +1,6 @@
 # Project progress tracker
 
-> Single local source of current task status. Reviewed 2026-12-19.
+> Single local source of current task status. Reviewed 2026-12-20.
 
 [Wiki home](README.md) · [Architecture](architecture.md) · [Notion tracker](https://app.notion.com/p/434afd1cf09b81edb06dec25318a95ac)
 
@@ -28,16 +28,17 @@ it fits, its inputs/outputs and one concrete example. Then implement that slice,
 explain the result before proceeding to the next
 checkpoint with the user. Do not automatically implement all A/B tasks at once.
 The user now asks that “what is next” trigger a brief explanation and implementation
-of the next small slice. Tests are deferred until the task is complete, at the user’s
-request. This pause explicitly authorizes task/handoff updates and purpose-grouped
-commits. Preserve the paused learning exercise. No push was requested.
+of the next small slice. At each agreed task/slice completion, update docs/progress.md and task.md, run
+the full checks in AGENTS.md, record actual results and create separate local
+commits by task/purpose. This supersedes the earlier test deferral. Preserve the
+paused learning exercise. No push is authorized.
 
 The immediate destination is **PDF upload → durable storage → BullMQ/Redis →
 separate worker → load/chunk/embed → Qdrant → job status**.
 
 See [single-document ingestion](components/indexing.md) for the completed prerequisite.
 Resume with A6 job-status contracts and ownership design. Keep A5b/A5c acceptance
-open until deferred verification runs. See the latest session record below.
+open until verification provides the required evidence. See the latest session record below.
 
 ## Completed and evidenced work
 
@@ -185,7 +186,7 @@ except for that known formatting failure. No live model calls were made.
 - The 2026-12-17 learning pace and A/B milestones were mirrored in Notion;
   all newly planned implementation/acceptance steps remain unchecked.
 - baseline-results.md and learning-notes.md: observed evidence, not a second roadmap.
-- project-handoff.md: short resume pointer.
+- project-handoff.md: legacy pointer only; resume from this file and task.md.
 
 ## A1a verification — 2026-12-17
 
@@ -338,3 +339,33 @@ Later verification must cover queue recovery/concurrency, invalid jobs, worker
 shutdown, repeat indexing, collection separation and the full upload flow. Keep
 A5 and A7 incomplete until evidence exists. Notion has not been updated for this
 session. Older evidence sections and some guides retain historical names/status.
+
+## Session workflow and verification — 2026-12-20
+
+Rewrote AGENTS.md with session startup, the installed stack, layer boundaries,
+coding standards and the completion workflow. agent.md points to those canonical
+rules. New sessions read this tracker and task.md; project-handoff.md is now only
+a legacy link pointer. Task.md and wiki navigation follow the same workflow.
+The user authorizes local commits grouped by task/purpose at completion, after
+documentation updates and checks. No push is authorized. Earlier test deferral
+and handoff-maintenance instructions above are historical and superseded.
+
+Checks on the existing application during this documentation task:
+
+- `uv sync`: passed.
+- `uv run pytest`: **334 passed, 2 failed**. The upload-owner test still expects
+  201 and receives 503 with its current queue setup; the producer test supplies
+  job ID `42`, conflicting with deterministic `index-{document_id}` validation.
+- `uv run ruff check .`: failed with three E501 long lines in
+  controllers/upload_document.py, services/pdf_indexing_service.py and
+  tests/test_indexing.py.
+- `uv run ruff format --check .`: failed for those three files plus
+  services/document_service.py and the paused scripts/learning/tool_calling_exercise.py.
+- `git diff --check`: passed. No application code or tests changed in this task.
+
+A5b/A5c acceptance remains open; this run does not verify live queue/worker
+behavior. Next implementation checkpoint remains A6 job-status schemas and
+ownership, with the above test setup/expectation failures and formatting issues
+recorded for the next application slice. Preserve the paused weather exercise.
+No live model or integration checks were performed. No milestone acceptance
+changed and no Notion update was made for this local workflow revision.
