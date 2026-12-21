@@ -37,7 +37,13 @@ def generate_answer(question: str) -> Answer:
         stage = "structured-output setup"
         structured_model = model.with_structured_output(Answer, method="function_calling")
         stage = "request or structured-output parsing"
-        result = invoke_model(structured_model, message, operation="answer_generation")
+        result = invoke_model(
+            structured_model,
+            message,
+            operation="answer_generation",
+            trigger_source="policy_request",
+            prompt_name="policy_answer",
+        )
         stage = "answer schema validation"
         generated_answer = Answer.model_validate(result)
     except Exception as exc:

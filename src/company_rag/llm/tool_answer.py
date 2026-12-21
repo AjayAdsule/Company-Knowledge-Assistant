@@ -86,7 +86,13 @@ def answer_leave_question(question: str, user: UserContext) -> LeaveToolAnswer |
             LeaveToolAnswer, method="function_calling"
         )
         stage = "answer request or parsing"
-        result = invoke_model(answer_model, history, operation="leave_answer")
+        result = invoke_model(
+            answer_model,
+            history,
+            operation="leave_answer",
+            trigger_source="tool_roundtrip",
+            prompt_name="leave_tool_answer",
+        )
     except Exception as exc:
         detail = safe_error_details(exc)
         logger.error("Leave answer failed stage=%s error=(%s)", stage, detail)

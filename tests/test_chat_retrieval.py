@@ -48,8 +48,16 @@ def test_retrieval_filters_weak_matches_and_limits_search_scope(monkeypatch):
         Mock(return_value=SimpleNamespace(embed_query=Mock(return_value=[0.1, 0.2]))),
     )
     points = [
-        SimpleNamespace(score=0.40, payload={"text": "relevant", "source": document_id, "page": 0}),
-        SimpleNamespace(score=0.20, payload={"text": "weak", "source": document_id, "page": 0}),
+        SimpleNamespace(
+            id="relevant-chunk",
+            score=0.40,
+            payload={"text": "relevant", "source": document_id, "page": 0},
+        ),
+        SimpleNamespace(
+            id="weak-chunk",
+            score=0.20,
+            payload={"text": "weak", "source": document_id, "page": 0},
+        ),
     ]
     search = Mock(return_value=points)
     monkeypatch.setattr(vector_repository, "search_chat_documents", search)
@@ -61,4 +69,5 @@ def test_retrieval_filters_weak_matches_and_limits_search_scope(monkeypatch):
 
     search.assert_called_once_with([0.1, 0.2], owner_id, chat_id, [document_id])
     assert [chunk.text for chunk in response.chunks] == ["relevant"]
+    assert response.chunks[0].chunk_id == "relevant-chunk"
     assert response.chunks[0].page == 1

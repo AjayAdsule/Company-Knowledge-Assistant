@@ -65,7 +65,13 @@ def classify_question(question: object) -> ScopeDecision:
         classifier = model.with_structured_output(ScopeDecision, method="function_calling")
         messages = scope_prompt.invoke({"question": cleaned})
         stage = "request or structured-output parsing"
-        result = invoke_model(classifier, messages, operation="scope_classifier")
+        result = invoke_model(
+            classifier,
+            messages,
+            operation="scope_classifier",
+            trigger_source="policy_request",
+            prompt_name="scope_classifier",
+        )
         stage = "decision validation"
         return ScopeDecision.model_validate(result)
     except Exception as exc:

@@ -40,7 +40,11 @@ def smoke() -> int:
 
     try:
         response = invoke_model(
-            build_model(settings), "Reply with only the word OK.", operation="smoke"
+            build_model(settings),
+            "Reply with only the word OK.",
+            operation="smoke",
+            trigger_source="cli",
+            prompt_name="smoke_check",
         )
         if not response.content:
             print("Smoke failed: provider returned empty content.", file=sys.stderr)

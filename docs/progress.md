@@ -27,12 +27,25 @@ IDs. Failed worker errors are sanitized. The user reported the local happy path
 works; the live diagnostic confirms Redis connectivity. No automatic job or PDF
 deletion exists, so a production retention/cleanup policy remains open.
 
-The user resumed B1. The generic chat-scoped baseline command was run against
-chat `4fc139b8-9594-4d0f-92b6-911ba36958c1` with three resume questions; all
-three results had empty hit lists. Verify that the selected chat contains the
-resume before interpreting that baseline. Keep query rewriting, step-back,
-HyDE and other advanced strategies paused until a useful baseline is recorded
-and reviewed. Relevance cutoff tuning remains open.
+The user chose to defer B1 and move to B2. B1 remains on the to-do list: confirm
+the selected chat contains the intended resume, then rerun and review its
+baseline because the prior run against chat
+`4fc139b8-9594-4d0f-92b6-911ba36958c1` returned empty hit lists for three resume
+questions. The B2a description groundwork is now implemented in code: uploaded
+PDF indexing samples bounded text from across the document, asks the configured
+LLM for a short topic description, and stores it with the document in
+PostgreSQL. Description status is tracked and model-generation failure does not
+stop indexing. Migration 0004 must be applied before worker use. Offline tests
+cover bounded sampling, validated generation, ready-description reuse and
+failure handling; live provider and worker verification remain open. A shared
+LLM call ledger is implemented in code; migration 0005 adds `llm_calls`, and
+`invoke_model` records operation, prompt identifier, available workflow links,
+provider/model, available usage, duration and outcome. It does not store prompt
+or response text. Persistent telemetry needs migration 0005; live usage capture
+remains unverified. The full offline suite passes (377 tests), as do repository
+Ruff lint and formatting checks for changed files. Next is B2 query rewriting
+using authorized chat descriptions as bounded context. Relevance cutoff tuning
+remains open.
 A7 is implemented as chat-scoped direct retrieval, per user direction.
 Chat creation, chat-linked uploads, owner/chat Qdrant metadata and retrieval
 are implemented in code with an additive migration. Retrieval now filters weak
@@ -69,8 +82,11 @@ functions and their logic after coding.
 | A5b–A5c: enqueue and worker | Local flow user-reported; offline worker, queue and repeat-indexing tests pass |
 | A6: owner-scoped job status and recovery | Offline route/recovery tests pass; live Redis diagnostic passes; production retention open |
 | A7: uploaded PDF retrieval and end-to-end answer | Chat-scoped direct chunks implemented; user review and requested verification pending; generated answer intentionally omitted per user direction |
-| B1: generic uploaded-document retrieval baseline | Command implemented and user-run once; selected chat returned no hits, chat/file association needs confirmation |
-| B2–B7: advanced retrieval strategies | Planned, one slice at a time |
+| B1: generic uploaded-document retrieval baseline | Deferred to to-do; confirm chat/file association and rerun the baseline |
+| B2a: uploaded-document topic descriptions | Implemented and offline-tested; migration 0004 pending; live worker check open |
+| LLM call ledger | Implemented and offline-tested; migration 0005 pending; live usage capture open |
+| B2: query rewriting | Next slice; use descriptions as chat context |
+| B3–B7: advanced retrieval strategies | Planned, one slice at a time |
 
 ## Other open work
 

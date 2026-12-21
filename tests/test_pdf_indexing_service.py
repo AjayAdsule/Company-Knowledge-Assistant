@@ -97,6 +97,11 @@ def test_repeat_uploaded_document_upserts_same_points(tmp_path, monkeypatch):
     model = Mock()
     model.embed_documents.side_effect = lambda texts: [[1.0] * 384 for text in texts]
     monkeypatch.setattr(service, "create_embeddings", Mock(return_value=model))
+    monkeypatch.setattr(
+        service.user_repository,
+        "find_document_description_state",
+        Mock(return_value=("ready", "A fictional upload.")),
+    )
 
     first_result = service.index_uploaded_pdf(
         document_id, "8e2a6fe3-4331-4a7c-a86f-e364cf514480", "7e2a6fe3-4331-4a7c-a86f-e364cf514480"

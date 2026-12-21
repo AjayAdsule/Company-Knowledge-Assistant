@@ -7,12 +7,24 @@ code. Connect it to an upload API and BullMQ worker, then add the advanced
 retrieval techniques from [this GitHub repository](https://github.com/piyushgarg-dev/advance-rag-pipeline/tree/3b8528262f3cb21087c626bbe6b119b7e101dcf0).
 
 Finish the BullMQ upload, worker, status and recovery section before resuming
-advanced retrieval. A7 chat-scoped direct retrieval is implemented. B1 is a
-generic uploaded-document baseline: provide a chat ID and labeled questions in
-JSON so results can be compared for that chat's files. The first user-run
-baseline returned no hits for all three resume questions; confirm the selected
-chat has the resume before drawing conclusions. Advanced retrieval remains
-paused until a useful baseline is recorded and reviewed.
+advanced retrieval. A7 chat-scoped direct retrieval is implemented. The user
+has deferred B1, the generic uploaded-document baseline, to the to-do list. Its
+first run returned no hits for three resume questions, so when resumed, confirm
+the selected chat has the resume before drawing conclusions. B2a is implemented
+in code: the indexing worker samples bounded PDF text, asks the configured LLM
+for a short topic description, and stores it in PostgreSQL with a status. Apply
+migration 0004 before using the updated worker. Offline tests cover bounded
+sampling, validated generation, ready-description reuse and failure handling;
+the full local suite and Ruff pass. Live provider/worker verification remains
+open. B2 query rewriting is next; use authorized descriptions as bounded chat
+context, validate the rewrite, and fall back to the original question when
+needed.
+The shared LLM invocation boundary records operational metadata in the
+PostgreSQL `llm_calls` table. It stores prompt name/version rather than rendered
+prompt content, plus provider/model, available workflow links, token counts,
+latency and outcome. Offline tests and Ruff pass. Apply migration 0005 before
+expecting persistent call logs; live provider usage capture remains to be
+observed.
 
 **Teach and implement one small step at a time:**
 
@@ -151,14 +163,58 @@ strategy can be compared fairly.
 
 ### Step 7: query rewriting
 
-Make the question clearer without changing its meaning.
+Make the question clearer without changing its meaning. This is one general
+rewriting behavior for all chats; do not hardcode a subject such as science,
+resumes or company policy into the system prompt. A chat may contain a book,
+several unrelated documents, or a file whose name gives no useful clue about
+its contents.
+
+The B2a groundwork stores a very short topic description on each upload's
+PostgreSQL row. The row already links the description to its document, owner and
+chat. The worker chooses a bounded sample from across extracted PDF text and
+asks the configured LLM for a short description; headings or document structure
+may be absent, so sampling must work without them. This description is only a
+topic hint for rewriting, never answer evidence. Searchable PDF chunks remain
+in Qdrant. Description generation failure must not prevent PDF indexing.
+
+For each rewrite, fetch only ready descriptions for documents in the requested
+chat that belongs to the authenticated user. Pass the original question and a
+strictly bounded description context to the rewrite model. The general prompt
+should preserve intent and important names, dates and constraints; use the
+descriptions only to clarify likely terminology; and never add unsupported
+facts. Do not send full PDFs or full document summaries on every question. If
+there are more descriptions than fit, include only those that fit the context
+budget; relevance-based selection can be considered after a simple capped first
+version is evaluated. If no usable descriptions exist, rewrite from the
+question alone.
 
 Example: “unused leaves next yr?” → “Can unused annual leave carry forward into
-next year?”
+next year?” A chat about an introductory science book could instead use its
+stored topic hint to clarify “what does it say about cells?” without changing
+the system prompt for that chat.
 
-**Check:** use ChatPromptTemplate and validated Pydantic output. Preserve policy
-names, identities and constraints. Compare rewritten retrieval with the original;
-handle malformed/failed transformations with a bounded original-query fallback.
+**Implementation slices:**
+
+1. Load authorized, ready document descriptions by owner and chat, and enforce
+   a small context budget. PostgreSQL is the metadata source; do not search the
+   summary as if it were a Qdrant evidence chunk.
+2. Add a topic-independent ChatPromptTemplate and bounded Pydantic rewrite
+   output. Preserve the user's intent and constraints; reject empty, malformed
+   or excessively long rewrites.
+3. Integrate rewriting immediately before uploaded-document retrieval. Search
+   with the validated rewrite while retaining existing owner/chat Qdrant
+   filters. On model or validation failure, search with the original question.
+   Keep the original question for the final answer, which must use real chunks.
+4. Compare original-query and rewritten-query retrieval using chunk IDs,
+   sources, pages, scores and latency. Do not make rewriting the default until
+   results are reviewed. B1's earlier baseline remains deferred and must not be
+   described as complete evidence for this comparison.
+
+**Check:** use ChatPromptTemplate and validated Pydantic output. Verify that
+descriptions from another user's chat cannot enter the prompt, that context and
+rewrite lengths are bounded, and that missing descriptions or malformed/failed
+rewrites safely fall back to the original query. Compare rewritten retrieval
+with the original before moving to step 8.
 
 ### Step 8: step-back question
 

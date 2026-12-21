@@ -60,7 +60,13 @@ def select_leave_tool(question: str, user: UserContext) -> LeaveToolSelection:
         model_with_tools = model.bind_tools([balance_tool])
         messages = selection_prompt.invoke({"question": question})
         stage = "model request"
-        response = invoke_model(model_with_tools, messages, operation="tool_selection")
+        response = invoke_model(
+            model_with_tools,
+            messages,
+            operation="tool_selection",
+            trigger_source="tool_preview",
+            prompt_name="leave_tool_selection",
+        )
     except Exception as exc:
         detail = safe_error_details(exc)
         raise ToolPreviewError(
