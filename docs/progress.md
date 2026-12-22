@@ -11,9 +11,10 @@ check `GET /jobs/{job_id}`. The user reports that the local upload/worker/status
 flow works. This report does not include job IDs, worker failure evidence, or a
 Qdrant retrieval result.
 
-**Latest check:** 362 offline tests passed; `uv sync` and repository-wide Ruff
-lint passed. Full Ruff formatting flags only the paused weather exercise, which
-remains untouched. A live Redis diagnostic job was added, read back in waiting
+**Latest check:** 394 offline tests passed (including 17 new B2 tests in
+`tests/test_query_rewrite.py`); repository-wide Ruff lint and formatting checks
+for all changed Python files passed. Full Ruff formatting flags only the paused
+weather exercise, which remains untouched. A live Redis diagnostic job was added, read back in waiting
 state and removed. The user reports a working local upload/worker/status flow
 and a failed-job observation; the latter's exact HTTP response was not supplied.
 
@@ -43,9 +44,49 @@ LLM call ledger is implemented in code; migration 0005 adds `llm_calls`, and
 provider/model, available usage, duration and outcome. It does not store prompt
 or response text. Persistent telemetry needs migration 0005; live usage capture
 remains unverified. The full offline suite passes (377 tests), as do repository
-Ruff lint and formatting checks for changed files. Next is B2 query rewriting
-using authorized chat descriptions as bounded context. Relevance cutoff tuning
-remains open.
+Ruff lint and formatting checks for changed files. **B2 Slice 1** is now
+implemented in code: `list_ready_document_descriptions` fetches only `ready`
+non-null topic descriptions matching both `owner_id` and `chat_id` (ordered by
+document ID), and `build_description_context` / `load_chat_description_context`
+normalize, deduplicate, and pack descriptions that fit within a 1,500-character
+budget (skipping oversized entries so later shorter ones can still fit). **B2
+Slice 2** is now implemented in code: `schemas/query_rewrite.py` defines the
+bounded `QueryRewrite` output contract, `llm/query_rewrite_prompt.py` adds a
+topic-independent `ChatPromptTemplate`, and `services/query_rewrite_service.py`
+provides `rewrite_query` via `invoke_model`. **B2 Slice 3** is now
+implemented in code: `retrieve_chat_documents` accepts opt-in
+`use_query_rewrite=False` (leaving the HTTP route and default behavior
+unchanged until Slice 4 review), loads authorized ready descriptions through
+`_resolve_search_query`, rewrites the query while retaining owner/chat/document
+Qdrant filters, and safely falls back to rewriting without hints (on context
+load errors, rolling back the read transaction if supported) or to the original
+question (on model/validation errors). **B2 Slice 4** is now implemented in
+code: `schemas/retrieval_baseline.py` adds `RewriteComparisonItem` and
+`QueryRewriteComparison`, `services/retrieval_baseline_service.py` adds
+`_run_question` (also fixing the latent `point.id` -> `point.chunk_id` bug on
+non-empty hits) and `compare_chat_query_rewrite`, and `cli.py` adds
+`company-rag compare-rewrite --chat-id <id> --questions-file <path>`. The
+comparison JSON now prints the actual `search_query` used for both `original`
+and `rewritten` runs plus `rewrite_fallback` (removing repeated `question_id`
+and `question` fields). A first live run on chat
+`852be93d-8545-4285-9ba4-76e14250daeb` (`Q01`–`Q05`) showed stronger recall
+and top scores on `Q02` (`0.455` -> `0.663`), `Q03` (`0.376` -> `0.433`), and
+`Q05` (`0.501` -> `0.599`), extra hits on `Q01` (`1` -> `3`), and `0` hits on
+`Q04` in both modes, with ~`3`–`6.6s` extra latency per query. A second live
+run with `search_query` output (`Q01`–`Q06`) confirmed:
+- `Q02` (`0.455` -> `0.749`, 4 -> 10 hits) and `Q03` (`0.376` -> `0.629`, 2 -> 7 hits, bringing the resume `3a568c88...` ahead of the offer letter `4caf2769...`) improved strongly.
+- `Q05` (`0.501` -> `0.563`, 6 -> 10 hits) stayed on the offer letter (`4caf2769...`).
+- `Q04` ("which company offer i accept") jumped from 0 -> 10 hits (`0.649`), but the rewrite over-stuffed the resume topic description (React.js, TypeScript, Node.js...), causing 9/10 hits to come from the resume instead of the offer letter.
+- `Q01` and `Q06` triggered safe `ValidationError` fallback (`rewrite_fallback: true`) after the LLM returned (~`3.9s`), proving fallback works while revealing the schema/output validation mismatch to inspect.
+- Each `query_rewrite` call took ~`2.9`–`5.9s`, and `create_embeddings()` reloaded model weights on every search call (12 loads for 6 comparisons).
+Rewriting remains off by default on `POST /documents/{chat_id}/retrieve`.
+Deferred improvement notes (Priorities 1–10, test checklist, and roadmap) are
+saved in [improvements.md](improvements.md). Offline verification passes (394
+tests, including 17 new B2 tests in `tests/test_query_rewrite.py`), as do
+repository Ruff lint and formatting checks for changed files. Next: pick up
+items from [improvements.md](improvements.md) (starting with Priority 1 prompt
+tightening) when requested, rerun live `compare-rewrite`, and then move to B3
+(step-back question). Relevance cutoff tuning remains open.
 A7 is implemented as chat-scoped direct retrieval, per user direction.
 Chat creation, chat-linked uploads, owner/chat Qdrant metadata and retrieval
 are implemented in code with an additive migration. Retrieval now filters weak
@@ -85,7 +126,7 @@ functions and their logic after coding.
 | B1: generic uploaded-document retrieval baseline | Deferred to to-do; confirm chat/file association and rerun the baseline |
 | B2a: uploaded-document topic descriptions | Implemented and offline-tested; migration 0004 pending; live worker check open |
 | LLM call ledger | Implemented and offline-tested; migration 0005 pending; live usage capture open |
-| B2: query rewriting | Next slice; use descriptions as chat context |
+| B2: query rewriting | Slices 1–4 implemented (opt-in) and offline-tested (17 tests); improvements logged in [improvements.md](improvements.md) |
 | B3–B7: advanced retrieval strategies | Planned, one slice at a time |
 
 ## Other open work
