@@ -3,15 +3,18 @@
 from collections.abc import Sequence
 
 from langchain_core.documents import Document
+from sqlalchemy.orm import Session
 
 from company_rag.core.config import Settings
 from company_rag.core.logger import invoke_model
 from company_rag.llm.document_description_prompt import document_description_prompt
 from company_rag.llm.provider import build_model
+from company_rag.repositories import user_repository
 from company_rag.schemas.document_description import DocumentDescription
 
 MAX_SAMPLE_CHARS = 6000
 MAX_CHARS_PER_PAGE = 1200
+MAX_DESCRIPTION_CONTEXT_CHARS = 1500
 
 
 def build_document_sample(pages: Sequence[Document]) -> str:
@@ -74,3 +77,42 @@ def generate_document_description(
     if not description:
         raise ValueError("The model returned an empty document description.")
     return description
+
+
+def build_description_context(
+    descriptions: Sequence[str], *, max_chars: int = MAX_DESCRIPTION_CONTEXT_CHARS
+) -> str:
+    """Format unique, normalized topic descriptions within a strict character budget."""
+    if max_chars <= 0 or not descriptions:
+        return ""
+
+    entries: list[str] = []
+    seen: set[str] = set()
+    used_chars = 0
+    for raw in descriptions:
+        cleaned = " ".join(raw.split())
+        if not cleaned or cleaned in seen:
+            continue
+        entry = f"- {cleaned}"
+        separator = "\n" if entries else ""
+        next_size = used_chars + len(separator) + len(entry)
+        if next_size > max_chars:
+            continue
+        entries.append(entry)
+        seen.add(cleaned)
+        used_chars = next_size
+    return "\n".join(entries)
+
+
+def load_chat_description_context(
+    db: Session,
+    owner_id: str,
+    chat_id: str,
+    *,
+    max_chars: int = MAX_DESCRIPTION_CONTEXT_CHARS,
+) -> str:
+    """Load bounded, ready topic hints scoped to the authenticated owner and chat."""
+    if max_chars <= 0:
+        return ""
+    descriptions = user_repository.list_ready_document_descriptions(db, chat_id, owner_id)
+    return build_description_context(descriptions, max_chars=max_chars)

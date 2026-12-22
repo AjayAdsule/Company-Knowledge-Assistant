@@ -117,3 +117,18 @@ def find_document_description_state(
         if upload is None:
             return None
         return upload.description_status, upload.topic_description
+
+
+def list_ready_document_descriptions(db: Session, chat_id: str, owner_id: str) -> list[str]:
+    """Return ready topic hints only when both the requested chat and owner match."""
+    rows = db.scalars(
+        select(UploadedDocument.topic_description)
+        .where(
+            UploadedDocument.chat_id == chat_id,
+            UploadedDocument.owner_id == owner_id,
+            UploadedDocument.description_status == "ready",
+            UploadedDocument.topic_description.is_not(None),
+        )
+        .order_by(UploadedDocument.id)
+    )
+    return [description for description in rows if description is not None]
