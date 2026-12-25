@@ -1,5 +1,8 @@
 """Generate a structured policy answer and validate its citation references."""
 
+from collections.abc import Sequence
+from typing import Literal
+
 from pydantic import ValidationError
 
 from company_rag.core.config import Settings
@@ -19,10 +22,19 @@ class AnswerGenerationError(RuntimeError):
 INSUFFICIENT_CONTEXT = "The supplied context does not answer this question."
 
 
-def generate_answer(question: str) -> Answer:
-    """Retrieve once, request one structured answer and check citations before returning."""
+def generate_answer_from_chunks(
+    question: str,
+    chunks: Sequence[object],
+    *,
+    operation: str = "answer_generation",
+    trigger_source: str = "policy_request",
+    prompt_name: str = "policy_answer",
+    owner_id: str | None = None,
+    chat_id: str | None = None,
+    structured_output_method: Literal["function_calling", "json_schema"] = "function_calling",
+) -> Answer:
+    """Generate and citation-validate a structured Answer from already-retrieved chunks."""
     question = validate_question(question)
-    chunks = retrieve_chunks(question)
     if not chunks:
         return Answer(answer=INSUFFICIENT_CONTEXT, citations=[])
 
@@ -32,17 +44,20 @@ def generate_answer(question: str) -> Answer:
     message = answer_prompt.invoke({"question": question, "context": context})
 
     stage = "model setup"
+    result = None
     try:
         model = build_model(Settings())
         stage = "structured-output setup"
-        structured_model = model.with_structured_output(Answer, method="function_calling")
+        structured_model = model.with_structured_output(Answer, method=structured_output_method)
         stage = "request or structured-output parsing"
         result = invoke_model(
             structured_model,
             message,
-            operation="answer_generation",
-            trigger_source="policy_request",
-            prompt_name="policy_answer",
+            operation=operation,
+            trigger_source=trigger_source,
+            prompt_name=prompt_name,
+            user_id=owner_id,
+            chat_id=chat_id,
         )
         stage = "answer schema validation"
         generated_answer = Answer.model_validate(result)
@@ -82,3 +97,10 @@ def generate_answer(question: str) -> Answer:
         # Do not display arbitrary uncited model claims as a policy answer.
         return Answer(answer=INSUFFICIENT_CONTEXT, citations=[])
     return checked
+
+
+def generate_answer(question: str) -> Answer:
+    """Retrieve once, request one structured answer and check citations before returning."""
+    question = validate_question(question)
+    chunks = retrieve_chunks(question)
+    return generate_answer_from_chunks(question, chunks)

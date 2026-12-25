@@ -70,23 +70,48 @@ def search(query: list[float]) -> list[models.ScoredPoint]:
         ).points
 
 
+def _build_chat_document_filter(
+    owner_id: str, chat_id: str, document_ids: list[str]
+) -> models.Filter:
+    """Build the Qdrant payload filter scoping results to an owned chat and its files."""
+    return models.Filter(
+        must=[
+            models.FieldCondition(key="owner_id", match=models.MatchValue(value=owner_id)),
+            models.FieldCondition(key="chat_id", match=models.MatchValue(value=chat_id)),
+            models.FieldCondition(key="source", match=models.MatchAny(any=document_ids)),
+        ]
+    )
+
+
 def search_chat_documents(
     query: list[float], owner_id: str, chat_id: str, document_ids: list[str]
 ) -> list[models.ScoredPoint]:
     """Return matching chunks that belong to the authorized chat and its files."""
+    return search_chat_documents_batch([query], owner_id, chat_id, document_ids)[0]
+
+
+def search_chat_documents_batch(
+    queries: Sequence[list[float]],
+    owner_id: str,
+    chat_id: str,
+    document_ids: list[str],
+    *,
+    limit: int = 10,
+) -> list[list[models.ScoredPoint]]:
+    """Run multiple vector searches over one Qdrant connection with shared chat filters."""
+    if not queries:
+        return []
+    query_filter = _build_chat_document_filter(owner_id, chat_id, document_ids)
     with connection() as client:
         if not client.collection_exists(UPLOAD_COLLECTION_NAME):
-            return []
-        return client.query_points(
-            collection_name=UPLOAD_COLLECTION_NAME,
-            query=query,
-            query_filter=models.Filter(
-                must=[
-                    models.FieldCondition(key="owner_id", match=models.MatchValue(value=owner_id)),
-                    models.FieldCondition(key="chat_id", match=models.MatchValue(value=chat_id)),
-                    models.FieldCondition(key="source", match=models.MatchAny(any=document_ids)),
-                ]
-            ),
-            limit=10,
-            with_payload=True,
-        ).points
+            return [[] for _ in queries]
+        return [
+            client.query_points(
+                collection_name=UPLOAD_COLLECTION_NAME,
+                query=query,
+                query_filter=query_filter,
+                limit=limit,
+                with_payload=True,
+            ).points
+            for query in queries
+        ]
