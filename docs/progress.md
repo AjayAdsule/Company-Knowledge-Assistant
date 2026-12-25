@@ -4,6 +4,10 @@ This is the single current status page. [Project setup](../README.md) · [Upload
 
 ## Where we are
 
+Local startup now uses `./start` to start Compose services, apply migrations,
+and run FastAPI and the BullMQ worker together. Startup and Ctrl+C shutdown
+are unverified. Next check both processes locally with Docker running.
+
 The policy RAG and protected fictional employee tools are implemented. The
 FastAPI upload API saves an authenticated user’s PDF, submits its document ID
 to BullMQ/Redis, and a separate worker indexes it into Qdrant. The owner can
@@ -11,10 +15,12 @@ check `GET /jobs/{job_id}`. The user reports that the local upload/worker/status
 flow works. This report does not include job IDs, worker failure evidence, or a
 Qdrant retrieval result.
 
-**Latest check:** 394 offline tests passed (including 17 new B2 tests in
-`tests/test_query_rewrite.py`); repository-wide Ruff lint and formatting checks
-for all changed Python files passed. Full Ruff formatting flags only the paused
-weather exercise, which remains untouched. A live Redis diagnostic job was added, read back in waiting
+**Latest check:** 413 offline tests passed (including 17 B2 tests in
+`tests/test_query_rewrite.py`, 7 B3 tests in `tests/test_step_back.py`, 6 B4
+tests in `tests/test_subquestions.py`, and 6 B5 tests in `tests/test_hyde.py`);
+repository-wide Ruff lint and formatting checks for all changed Python files
+passed (157 files formatted; only untouched `scripts/learning/tool_calling_exercise.py`
+remains flagged). A live Redis diagnostic job was added, read back in waiting
 state and removed. The user reports a working local upload/worker/status flow
 and a failed-job observation; the latter's exact HTTP response was not supplied.
 
@@ -83,10 +89,52 @@ Rewriting remains off by default on `POST /documents/{chat_id}/retrieve`.
 Deferred improvement notes (Priorities 1–10, test checklist, and roadmap) are
 saved in [improvements.md](improvements.md). Offline verification passes (394
 tests, including 17 new B2 tests in `tests/test_query_rewrite.py`), as do
-repository Ruff lint and formatting checks for changed files. Next: pick up
-items from [improvements.md](improvements.md) (starting with Priority 1 prompt
-tightening) when requested, rerun live `compare-rewrite`, and then move to B3
-(step-back question). Relevance cutoff tuning remains open.
+repository Ruff lint and formatting checks for changed files. Next: user chose to defer [improvements.md](improvements.md) and move forward
+with the task plan. **B3 (Step 8: step-back question)** is now implemented in
+code (opt-in): `schemas/step_back.py` defines the bounded `StepBackQuestion`
+contract, `llm/step_back_prompt.py` adds a topic-independent
+`ChatPromptTemplate`, `services/step_back_service.py` adds
+`generate_step_back_question` via `invoke_model`,
+`uploaded_document_retrieval_service.py` adds opt-in `use_step_back=False` with
+safe fallback to the original question (rejecting simultaneous
+`use_query_rewrite` and `use_step_back`), `retrieval_baseline.py` and
+`retrieval_baseline_service.py` add `compare_chat_step_back`, and `cli.py` adds
+`company-rag compare-step-back --chat-id <id> --questions-file <path>`.
+Default HTTP retrieval behavior is unchanged. A first live `compare-step-back`
+run on chat `852be93d-8545-4285-9ba4-76e14250daeb` (`Q01`–`Q06`) fell back on
+all 6 items (`step_back_fallback: true`). Diagnosis on `qwen3.8-omni-flash`
+showed `method="function_calling"` often replies with plain text
+(`tool_calls=0`), producing `None` and triggering `ValidationError` (1/6
+succeeded in a replay), whereas `method="json_schema"` succeeded 6/6 (and is
+also recommended by the installed Gemini SDK). `step_back_service.py` is now
+switched to `method="json_schema"`; the user confirmed live `compare-step-back`
+now works (specific output was not pasted). **B4 (Step 9: subquestions)** is
+implemented (opt-in, `method="json_schema"` + bounded `topic_hints`) with
+`company-rag compare-subquestions`. A first live run on `questions.json`
+succeeded on 5/6 items (`Q04` fell back), returning 1 subquestion per item
+because all 6 questions are single-part (`Q05` score `0.501` -> `0.528`; `Q06`
+ranked page 1 chunk first). After adding bounded PostgreSQL `topic_hints`
+(with anti-leak guardrails and rollback fallback) and
+`questions_subquestions.json` (`SQ01`–`SQ04`), the user confirmed live
+multi-part `compare-subquestions` works (specific JSON not pasted). **B5 (Step
+10: HyDE)** is implemented (opt-in, `method="json_schema"` + bounded
+`topic_hints`) with `company-rag compare-hyde`. A live `compare-hyde` run on
+chat `852be93d-8545-4285-9ba4-76e14250daeb` (`Q01`–`Q06`) succeeded **6/6**
+(`hyde_fallback: false`), improving every question: `Q01` (`1` -> `10`,
+`0.439` -> `0.680`, bringing resume `3a568c88...` to 9/10 hits), `Q02` (`4` ->
+`10`, `0.455` -> `0.649`), `Q03` (`2` -> `3`, `0.376` -> `0.401`, adding a
+resume hit), `Q04` (`0` -> `5`, `0.434`, all from offer letter `4caf2769...`
+with no resume leakage), `Q05` (`6` -> `8`, `0.501` -> `0.526`), and `Q06`
+(`8` -> `4`, `0.417` -> `0.513`, tighter top score while dropping page 1 hit
+`177a88c4...`). Latency was ~`9.8`–`18.3s` per HyDE call. Verification passed:
+`uv sync`, `uv run pytest` (413 passed, including 19 new tests in
+`test_step_back.py`, `test_subquestions.py`, and `test_hyde.py`), `uv run ruff
+check .`, `git diff --check`, and formatting on all changed files (157
+formatted; only untouched `scripts/learning/tool_calling_exercise.py` flagged).
+Note `query_rewrite_service.py` still uses `function_calling`, which likely
+caused its `Q01`/`Q06` fallbacks. Next: **Step 11 (multiple searches)** and
+**Step 12 (RRF)** (optionally switching `query_rewrite_service.py` to
+`json_schema` first). Relevance cutoff tuning remains open.
 A7 is implemented as chat-scoped direct retrieval, per user direction.
 Chat creation, chat-linked uploads, owner/chat Qdrant metadata and retrieval
 are implemented in code with an additive migration. Retrieval now filters weak
@@ -127,7 +175,10 @@ functions and their logic after coding.
 | B2a: uploaded-document topic descriptions | Implemented and offline-tested; migration 0004 pending; live worker check open |
 | LLM call ledger | Implemented and offline-tested; migration 0005 pending; live usage capture open |
 | B2: query rewriting | Slices 1–4 implemented (opt-in) and offline-tested (17 tests); improvements logged in [improvements.md](improvements.md) |
-| B3–B7: advanced retrieval strategies | Planned, one slice at a time |
+| B3: step-back question | Implemented (opt-in, `json_schema`), 7 offline tests pass, Ruff clean; user reports live run works |
+| B4: subquestions | Implemented (opt-in, `json_schema` + bounded `topic_hints`), 6 offline tests pass, Ruff clean; user reports live multi-part run works |
+| B5: HyDE | Implemented (opt-in, `json_schema` + bounded `topic_hints`), 6 offline tests pass, Ruff clean; live `compare-hyde` 6/6 succeeded |
+| B6–B7: multi-search, RRF, and answer integration | Planned, one slice at a time |
 
 ## Other open work
 

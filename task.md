@@ -222,6 +222,11 @@ Generate a broader question to find useful background.
 
 Example: “What are the annual leave carry-forward rules?”
 
+Implemented in code (opt-in `use_step_back=False`, `method="json_schema"`)
+with `company-rag compare-step-back --chat-id <id> --questions-file <path>`.
+7 offline tests (`tests/test_step_back.py`) and Ruff pass; user confirmed live
+run works after switching to `json_schema`.
+
 **Check:** retrieve its real chunks and compare them with original-query results.
 Broader background must not replace specific policy limits or requirements.
 
@@ -232,6 +237,12 @@ Split a question containing several parts into focused questions.
 Example: “Can I carry leave forward and how much?” becomes “Is carry-forward
 allowed?” and “What is the maximum?”
 
+Implemented in code (opt-in `retrieve_chat_documents_by_subquestions`,
+`method="json_schema"` with bounded `topic_hints`) with
+`company-rag compare-subquestions --chat-id <id> --questions-file <path>`.
+User confirmed live multi-part run works (`questions_subquestions.json`);
+6 offline tests (`tests/test_subquestions.py`) and Ruff pass.
+
 **Check:** generate a bounded number of distinct questions, remove empty or
 duplicate variants, retrieve each and preserve chunk IDs and source/page metadata.
 
@@ -239,6 +250,13 @@ duplicate variants, retrieve each and preserve chunk IDs and source/page metadat
 
 Generate an imaginary answer passage, embed it and use that vector to find
 similar real document passages. This searches using document-like wording.
+
+Implemented in code (opt-in `retrieve_chat_documents_with_hyde`,
+`method="json_schema"` with bounded `topic_hints`) with
+`company-rag compare-hyde --chat-id <id> --questions-file <path>`. Live
+`compare-hyde` succeeded 6/6 on `Q01`–`Q06` (`Q04`: 0 -> 5 offer-letter hits;
+`Q01`: 1 -> 10 with resume hits); 6 offline tests (`tests/test_hyde.py`) and
+Ruff pass.
 
 **Check:** compare its retrieved real chunks with the baseline. The imaginary
 passage is only a search aid: never index it as policy content, cite it or pass
