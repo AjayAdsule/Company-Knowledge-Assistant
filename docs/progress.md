@@ -15,14 +15,14 @@ check `GET /jobs/{job_id}`. The user reports that the local upload/worker/status
 flow works. This report does not include job IDs, worker failure evidence, or a
 Qdrant retrieval result.
 
-**Latest check:** 413 offline tests passed (including 17 B2 tests in
-`tests/test_query_rewrite.py`, 7 B3 tests in `tests/test_step_back.py`, 6 B4
-tests in `tests/test_subquestions.py`, and 6 B5 tests in `tests/test_hyde.py`);
-repository-wide Ruff lint and formatting checks for all changed Python files
-passed (157 files formatted; only untouched `scripts/learning/tool_calling_exercise.py`
-remains flagged). A live Redis diagnostic job was added, read back in waiting
-state and removed. The user reports a working local upload/worker/status flow
-and a failed-job observation; the latter's exact HTTP response was not supplied.
+**Latest check:** 424 offline tests passed (including 4 Step 11 tests in
+`tests/test_multi_search.py`, 4 Step 12 tests in `tests/test_rrf.py`, and 3
+Step 13 tests in `tests/test_chat_rrf_answer.py`); repository-wide Ruff lint
+and formatting checks for all changed Python files passed (161 files
+formatted; only untouched `scripts/learning/tool_calling_exercise.py` remains
+flagged). A live Redis diagnostic job was added, read back in waiting state
+and removed. The user reports a working local upload/worker/status flow and
+a failed-job observation; the latter's exact HTTP response was not supplied.
 
 ## Next checkpoint
 
@@ -132,9 +132,42 @@ with no resume leakage), `Q05` (`6` -> `8`, `0.501` -> `0.526`), and `Q06`
 check .`, `git diff --check`, and formatting on all changed files (157
 formatted; only untouched `scripts/learning/tool_calling_exercise.py` flagged).
 Note `query_rewrite_service.py` still uses `function_calling`, which likely
-caused its `Q01`/`Q06` fallbacks. Next: **Step 11 (multiple searches)** and
-**Step 12 (RRF)** (optionally switching `query_rewrite_service.py` to
-`json_schema` first). Relevance cutoff tuning remains open.
+caused its `Q01`/`Q06` fallbacks (and a `ValidationError` fallback observed in
+live `/answer` logs). **B6–B7 (Steps 11–13: multi-search, RRF, and answer
+integration)** are now implemented in code (opt-in, preserving default
+`POST /documents/{chat_id}/retrieve` and `generate_answer`):
+- **Step 11 (multiple searches):** `schemas/retrieval.py` adds
+  `StrategySearchResult`, `MultiSearchRequest`, and `MultiSearchResponse`;
+  `vector_repository.py` adds single-connection `search_chat_documents_batch`;
+  `uploaded_document_retrieval_service.py` adds `retrieve_chat_documents_multi_search`
+  (loading `topic_hints` once, running enabled strategies concurrently with
+  per-strategy fallback, deduplicating/capping at `max_variants`, batch-embedding
+  via `embed_documents`, and filtering by `minimum_chunk_score`);
+  `controllers/retrieval.py` exposes opt-in `POST /documents/{chat_id}/multi-search`.
+  The user confirmed live `/multi-search` on chat `852be93d-8545-4285-9ba4-76e14250daeb`
+  returned all 5 labeled lists (`rewrite` surfaced resume `Fyntune Solutions Pvt. Ltd.`
+  while the other 4 surfaced `MindCraft Software Pvt. Ltd.`).
+- **Step 12 (RRF):** `services/rrf_service.py` adds `fuse_search_results` using
+  1-based `1 / (rrf_k + rank)` fusion, deduplication, deterministic tie-breaking,
+  and `limit`; `uploaded_document_retrieval_service.py` adds
+  `retrieve_chat_documents_rrf`; `controllers/retrieval.py` exposes opt-in
+  `POST /documents/{chat_id}/rrf-search`. The user confirmed live `/rrf-search`
+  worked.
+- **Step 13 (structured answer):** `services/policy_service.py` extracts
+  `generate_answer_from_chunks` (fixing `user_id=owner_id` for `invoke_model`
+  telemetry); `uploaded_document_retrieval_service.py` adds
+  `answer_chat_documents_with_rrf` (`structured_output_method="json_schema"`
+  with 0-based page conversion for citation validation); `controllers/retrieval.py`
+  exposes opt-in `POST /documents/{chat_id}/answer`. The user confirmed live
+  `/answer` worked (specific JSON response was not pasted).
+Verification passed: `uv sync`, `uv run pytest` (424 passed, including 11 new
+tests in `test_multi_search.py`, `test_rrf.py`, and `test_chat_rrf_answer.py`),
+`uv run ruff check .`, `git diff --check`, and formatting on all changed files
+(161 formatted; only untouched `scripts/learning/tool_calling_exercise.py`
+flagged). Next: optionally switch `query_rewrite_service.py` to `json_schema`
+and run a formal side-by-side baseline vs. RRF-answer evaluation, or address
+deferred items in [improvements.md](improvements.md). Relevance cutoff tuning
+remains open.
 A7 is implemented as chat-scoped direct retrieval, per user direction.
 Chat creation, chat-linked uploads, owner/chat Qdrant metadata and retrieval
 are implemented in code with an additive migration. Retrieval now filters weak
@@ -178,7 +211,7 @@ functions and their logic after coding.
 | B3: step-back question | Implemented (opt-in, `json_schema`), 7 offline tests pass, Ruff clean; user reports live run works |
 | B4: subquestions | Implemented (opt-in, `json_schema` + bounded `topic_hints`), 6 offline tests pass, Ruff clean; user reports live multi-part run works |
 | B5: HyDE | Implemented (opt-in, `json_schema` + bounded `topic_hints`), 6 offline tests pass, Ruff clean; live `compare-hyde` 6/6 succeeded |
-| B6–B7: multi-search, RRF, and answer integration | Planned, one slice at a time |
+| B6–B7: multi-search, RRF, and answer integration | Implemented (opt-in `/multi-search`, `/rrf-search`, `/answer`), 11 offline tests pass, Ruff clean; user reports live routes work (JSON output for `/multi-search` recorded) |
 
 ## Other open work
 

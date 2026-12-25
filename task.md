@@ -267,6 +267,13 @@ it into the final answer as real evidence. Do not present invented policy facts.
 Combine the techniques: search using the original question and selected rewritten,
 step-back, subquestion and HyDE texts. Each search returns its own ranked chunks.
 
+Implemented in code (opt-in `retrieve_chat_documents_multi_search`,
+`search_chat_documents_batch`, and `POST /documents/{chat_id}/multi-search`)
+with concurrent bounded variant generation, single-batch `embed_documents`,
+and preserved owner/chat Qdrant filters. 4 offline tests
+(`tests/test_multi_search.py`) and Ruff pass; user confirmed live run works on
+chat `852be93d-8545-4285-9ba4-76e14250daeb`.
+
 **Check:** batch compatible embeddings and bound variants, concurrency and hits
 per search. Keep labels showing which search found each chunk. Preserve document
 access restrictions and use the same compatible embedding model as the index.
@@ -277,6 +284,11 @@ Merge the ranked lists by stable chunk ID. Chunks ranking well across several
 searches tend to rise in the final list. RRF adds `1 / (rrf_k + rank)` for each
 list containing a chunk, using one-based ranks.
 
+Implemented in code (`services/rrf_service.py` `fuse_search_results`,
+`retrieve_chat_documents_rrf`, and opt-in `POST /documents/{chat_id}/rrf-search`).
+4 offline tests (`tests/test_rrf.py`) and Ruff pass; user reports live run
+works.
+
 **Check:** test fusion arithmetic, repeated chunk IDs, empty lists, deterministic
 ties and final result limits. Preserve real text and source/page citations.
 RRF combines rankings; it is not a separate model checking factual correctness.
@@ -286,6 +298,12 @@ RRF combines rankings; it is not a separate model checking factual correctness.
 Pass the selected real chunks and the original question into our existing
 structured answer code. Keep schema, citation and applicable output checks before
 display; return the existing insufficient-evidence response when appropriate.
+
+Implemented in code (`generate_answer_from_chunks` in `services/policy_service.py`,
+`answer_chat_documents_with_rrf`, and opt-in `POST /documents/{chat_id}/answer`).
+3 offline tests (`tests/test_chat_rrf_answer.py`) and Ruff pass; user reports
+live run works. Formal side-by-side latency/usage/quality comparison remains
+open.
 
 **Check:** verify the actual service/CLI answer path uses the selected strategy.
 Compare original and advanced retrieval on the same questions: evidence relevance,
