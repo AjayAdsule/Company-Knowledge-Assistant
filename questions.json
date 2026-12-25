@@ -10,5 +10,17 @@
   {
     "question_id": "Q03",
     "question": "Which previous companies are listed on the resume?"
+  },
+  {
+    "question_id": "Q04",
+    "question": "which company offer i accept"
+  },
+  {
+    "question_id": "Q05",
+    "question": "what is my basic salary"
+  },
+  {
+    "question_id": "Q06",
+    "question": "company address"
   }
 ]
