@@ -59,3 +59,71 @@ class QueryRewriteComparison(BaseModel):
     embedding_model: str
     chat_id: str
     results: list[RewriteComparisonItem]
+
+
+class StepBackComparisonItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str
+    question: str
+    step_back_fallback: bool
+    original: ComparisonModeResult
+    step_back: ComparisonModeResult
+
+
+class StepBackComparison(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recorded_at: datetime
+    collection: str
+    embedding_model: str
+    chat_id: str
+    results: list[StepBackComparisonItem]
+
+
+class SubquestionResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    search_query: str
+    hits: list[BaselineHit]
+
+
+class SubquestionsComparisonItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str
+    question: str
+    subquestions_fallback: bool
+    subquestions_total_elapsed_ms: float = Field(ge=0)
+    original: ComparisonModeResult
+    subquestions: list[SubquestionResult]
+
+
+class SubquestionsComparison(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recorded_at: datetime
+    collection: str
+    embedding_model: str
+    chat_id: str
+    results: list[SubquestionsComparisonItem]
+
+
+class HydeComparisonItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str
+    question: str
+    hyde_fallback: bool
+    original: ComparisonModeResult
+    hyde: ComparisonModeResult
+
+
+class HydeComparison(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recorded_at: datetime
+    collection: str
+    embedding_model: str
+    chat_id: str
+    results: list[HydeComparisonItem]

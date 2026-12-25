@@ -15,11 +15,20 @@ from company_rag.schemas.retrieval_baseline import (
     BaselineHit,
     BaselineQuestionResult,
     ComparisonModeResult,
+    HydeComparison,
+    HydeComparisonItem,
     QueryRewriteComparison,
     RetrievalBaseline,
     RewriteComparisonItem,
+    StepBackComparison,
+    StepBackComparisonItem,
+    SubquestionResult,
+    SubquestionsComparison,
+    SubquestionsComparisonItem,
 )
 from company_rag.services.uploaded_document_retrieval_service import (
+    retrieve_chat_documents_by_subquestions,
+    retrieve_chat_documents_with_hyde,
     retrieve_chat_documents_with_query,
 )
 
@@ -55,15 +64,19 @@ def _run_question(
     item: BaselineQuestion,
     *,
     use_query_rewrite: bool = False,
+    use_step_back: bool = False,
 ) -> tuple[ComparisonModeResult, bool]:
     """Measure one chat retrieval call, keeping the query used and fallback status."""
     started = perf_counter()
+    strategy_kwargs: dict[str, bool] = {"use_query_rewrite": use_query_rewrite}
+    if use_step_back:
+        strategy_kwargs["use_step_back"] = True
     response, search_query, used_fallback = retrieve_chat_documents_with_query(
         db,
         owner_id,
         chat_id,
         item.question,
-        use_query_rewrite=use_query_rewrite,
+        **strategy_kwargs,
     )
     elapsed_ms = (perf_counter() - started) * 1000
     hits = [
@@ -139,6 +152,138 @@ def compare_chat_query_rewrite(
             )
         )
     return QueryRewriteComparison(
+        recorded_at=datetime.now(UTC),
+        collection=vector_repository.UPLOAD_COLLECTION_NAME,
+        embedding_model=EmbeddingSettings().embedding_model,
+        chat_id=canonical_chat_id,
+        results=results,
+    )
+
+
+def compare_chat_step_back(
+    db: Session, chat_id: str, questions: list[BaselineQuestion]
+) -> StepBackComparison:
+    """Compare original-query and step-back retrieval on the same chat and questions."""
+    canonical_chat_id = str(UUID(chat_id))
+    chat = user_repository.find_chat(db, canonical_chat_id)
+    if chat is None:
+        raise ValueError("Chat was not found.")
+
+    results = []
+    for item in questions:
+        original, _ = _run_question(db, chat.owner_id, canonical_chat_id, item)
+        step_back, step_back_fallback = _run_question(
+            db, chat.owner_id, canonical_chat_id, item, use_step_back=True
+        )
+        results.append(
+            StepBackComparisonItem(
+                question_id=item.question_id,
+                question=item.question,
+                step_back_fallback=step_back_fallback,
+                original=original,
+                step_back=step_back,
+            )
+        )
+    return StepBackComparison(
+        recorded_at=datetime.now(UTC),
+        collection=vector_repository.UPLOAD_COLLECTION_NAME,
+        embedding_model=EmbeddingSettings().embedding_model,
+        chat_id=canonical_chat_id,
+        results=results,
+    )
+
+
+def compare_chat_subquestions(
+    db: Session, chat_id: str, questions: list[BaselineQuestion]
+) -> SubquestionsComparison:
+    """Compare original-query retrieval against decomposed subquestion retrieval."""
+    canonical_chat_id = str(UUID(chat_id))
+    chat = user_repository.find_chat(db, canonical_chat_id)
+    if chat is None:
+        raise ValueError("Chat was not found.")
+
+    results = []
+    for item in questions:
+        original, _ = _run_question(db, chat.owner_id, canonical_chat_id, item)
+        started = perf_counter()
+        sub_runs, subquestions_fallback = retrieve_chat_documents_by_subquestions(
+            db, chat.owner_id, canonical_chat_id, item.question
+        )
+        total_elapsed_ms = (perf_counter() - started) * 1000
+        subquestions = [
+            SubquestionResult(
+                search_query=search_query,
+                hits=[
+                    BaselineHit(
+                        chunk_id=point.chunk_id,
+                        source=point.source,
+                        page=point.page,
+                        score=point.score,
+                    )
+                    for point in response.chunks
+                ],
+            )
+            for search_query, response in sub_runs
+        ]
+        results.append(
+            SubquestionsComparisonItem(
+                question_id=item.question_id,
+                question=item.question,
+                subquestions_fallback=subquestions_fallback,
+                subquestions_total_elapsed_ms=total_elapsed_ms,
+                original=original,
+                subquestions=subquestions,
+            )
+        )
+    return SubquestionsComparison(
+        recorded_at=datetime.now(UTC),
+        collection=vector_repository.UPLOAD_COLLECTION_NAME,
+        embedding_model=EmbeddingSettings().embedding_model,
+        chat_id=canonical_chat_id,
+        results=results,
+    )
+
+
+def compare_chat_hyde(
+    db: Session, chat_id: str, questions: list[BaselineQuestion]
+) -> HydeComparison:
+    """Compare original-query and HyDE retrieval on the same chat and questions."""
+    canonical_chat_id = str(UUID(chat_id))
+    chat = user_repository.find_chat(db, canonical_chat_id)
+    if chat is None:
+        raise ValueError("Chat was not found.")
+
+    results = []
+    for item in questions:
+        original, _ = _run_question(db, chat.owner_id, canonical_chat_id, item)
+        started = perf_counter()
+        response, search_query, hyde_fallback = retrieve_chat_documents_with_hyde(
+            db, chat.owner_id, canonical_chat_id, item.question
+        )
+        elapsed_ms = (perf_counter() - started) * 1000
+        hits = [
+            BaselineHit(
+                chunk_id=point.chunk_id,
+                source=point.source,
+                page=point.page,
+                score=point.score,
+            )
+            for point in response.chunks
+        ]
+        results.append(
+            HydeComparisonItem(
+                question_id=item.question_id,
+                question=item.question,
+                hyde_fallback=hyde_fallback,
+                original=original,
+                hyde=ComparisonModeResult(
+                    search_query=search_query,
+                    elapsed_ms=elapsed_ms,
+                    hits=hits,
+                ),
+            )
+        )
+    return HydeComparison(
         recorded_at=datetime.now(UTC),
         collection=vector_repository.UPLOAD_COLLECTION_NAME,
         embedding_model=EmbeddingSettings().embedding_model,

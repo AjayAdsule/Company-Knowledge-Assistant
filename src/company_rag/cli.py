@@ -178,6 +178,47 @@ def compare_rewrite(chat_id: str, questions_file: str) -> int:
     return 0
 
 
+def compare_step_back(chat_id: str, questions_file: str) -> int:
+    """Print a JSON comparison of original vs. step-back retrieval for one chat."""
+    try:
+        questions = retrieval_baseline_service.load_baseline_questions(Path(questions_file))
+        with session_factory()() as db:
+            comparison = retrieval_baseline_service.compare_chat_step_back(db, chat_id, questions)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(comparison.model_dump_json(indent=2))
+    return 0
+
+
+def compare_subquestions(chat_id: str, questions_file: str) -> int:
+    """Print a JSON comparison of original vs. subquestions retrieval for one chat."""
+    try:
+        questions = retrieval_baseline_service.load_baseline_questions(Path(questions_file))
+        with session_factory()() as db:
+            comparison = retrieval_baseline_service.compare_chat_subquestions(
+                db, chat_id, questions
+            )
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(comparison.model_dump_json(indent=2))
+    return 0
+
+
+def compare_hyde(chat_id: str, questions_file: str) -> int:
+    """Print a JSON comparison of original vs. HyDE retrieval for one chat."""
+    try:
+        questions = retrieval_baseline_service.load_baseline_questions(Path(questions_file))
+        with session_factory()() as db:
+            comparison = retrieval_baseline_service.compare_chat_hyde(db, chat_id, questions)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(comparison.model_dump_json(indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -201,6 +242,35 @@ def build_parser() -> argparse.ArgumentParser:
         "--chat-id", required=True, help="Chat ID whose uploaded files are searched"
     )
     compare.add_argument("--questions-file", required=True, help="JSON array of labeled questions")
+    compare_sb = commands.add_parser(
+        "compare-step-back", help="Compare original vs. step-back retrieval for an uploaded chat"
+    )
+    compare_sb.add_argument(
+        "--chat-id", required=True, help="Chat ID whose uploaded files are searched"
+    )
+    compare_sb.add_argument(
+        "--questions-file", required=True, help="JSON array of labeled questions"
+    )
+    compare_sub = commands.add_parser(
+        "compare-subquestions",
+        help="Compare original vs. subquestions retrieval for an uploaded chat",
+    )
+    compare_sub.add_argument(
+        "--chat-id", required=True, help="Chat ID whose uploaded files are searched"
+    )
+    compare_sub.add_argument(
+        "--questions-file", required=True, help="JSON array of labeled questions"
+    )
+    compare_h = commands.add_parser(
+        "compare-hyde",
+        help="Compare original vs. HyDE retrieval for an uploaded chat",
+    )
+    compare_h.add_argument(
+        "--chat-id", required=True, help="Chat ID whose uploaded files are searched"
+    )
+    compare_h.add_argument(
+        "--questions-file", required=True, help="JSON array of labeled questions"
+    )
     session = commands.add_parser("session", help="Inspect a fictional local identity")
     session.add_argument("demo_user", nargs="?", default="E002")
     demo = argparse.ArgumentParser(add_help=False)
@@ -231,6 +301,12 @@ def main(argv: list[str] | None = None) -> int:
             return record_baseline(args.chat_id, args.questions_file)
         elif args.command == "compare-rewrite":
             return compare_rewrite(args.chat_id, args.questions_file)
+        elif args.command == "compare-step-back":
+            return compare_step_back(args.chat_id, args.questions_file)
+        elif args.command == "compare-subquestions":
+            return compare_subquestions(args.chat_id, args.questions_file)
+        elif args.command == "compare-hyde":
+            return compare_hyde(args.chat_id, args.questions_file)
         elif args.command in {"ask", "prompt", "retrieve"}:
             policy_command(args.command)
         else:
@@ -263,7 +339,16 @@ def main(argv: list[str] | None = None) -> int:
             message = "Indexing worker failed. Check Redis, Qdrant and embedding settings."
         elif args.command == "index":
             message = "Indexing failed. Check PDF access, embeddings and local Qdrant."
-        elif args.command in {"ask", "prompt", "retrieve", "baseline", "compare-rewrite"}:
+        elif args.command in {
+            "ask",
+            "prompt",
+            "retrieve",
+            "baseline",
+            "compare-rewrite",
+            "compare-step-back",
+            "compare-subquestions",
+            "compare-hyde",
+        }:
             message = "Document retrieval failed. Check PostgreSQL, Qdrant and embedding settings."
         else:
             message = "Leave lookup failed. Check demo data and model settings."

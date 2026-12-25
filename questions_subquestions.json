@@ -1,0 +1,18 @@
+[
+  {
+    "question_id": "SQ01",
+    "question": "How many years of work experience and which technical skills are listed on the resume?"
+  },
+  {
+    "question_id": "SQ02",
+    "question": "Which company's offer did I accept and what is the company address?"
+  },
+  {
+    "question_id": "SQ03",
+    "question": "Which previous companies are listed on the resume, what is my basic salary, and what is my joining date?"
+  },
+  {
+    "question_id": "SQ04",
+    "question": "What are my technical skills, years of work experience, basic salary, and company address?"
+  }
+]
