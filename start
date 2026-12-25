@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+
+docker compose up -d --wait
+uv run alembic upgrade head
+
+# Launch the project executables directly so we can signal both processes.
+bin_dir="${UV_PROJECT_ENVIRONMENT:-.venv}/bin"
+api_pid=""
+worker_pid=""
+stop_processes() {
+    trap '' INT TERM
+    for pid in "$api_pid" "$worker_pid"; do
+        if [ -n "$pid" ]; then
+            kill -TERM "$pid" 2>/dev/null || true
+        fi
+    done
+    wait || true
+}
+trap stop_processes EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+"$bin_dir/uvicorn" company_rag.main:create_app --factory --reload &
+api_pid=$!
+"$bin_dir/company-rag" worker &
+worker_pid=$!
+
+# macOS ships Bash 3, which lacks wait -n.
+while kill -0 "$api_pid" 2>/dev/null && kill -0 "$worker_pid" 2>/dev/null; do
+    sleep 1
+done
+echo "FastAPI or the worker exited. Stopping the other process." >&2
+exit 1

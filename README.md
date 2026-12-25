@@ -23,7 +23,18 @@ Qwen and provide that provider's model ID and key if you will run model commands
 Keep `.env` private. The [authentication guide](docs/components/authentication.md)
 explains account settings; [.env.example](.env.example) lists all options.
 
-Start the local services and create database tables:
+With Docker running, start the full project from one terminal:
+
+```sh
+./start
+```
+
+This starts PostgreSQL, Redis and Qdrant, applies pending Alembic migrations,
+then runs FastAPI with reload and the BullMQ worker. Open
+http://127.0.0.1:8000/docs. Ctrl+C stops the API and worker. Run
+`docker compose stop` to stop the containers and keep their data.
+
+For manual startup, first run:
 
 ```sh
 docker compose up -d --wait
@@ -35,7 +46,8 @@ Compose runs PostgreSQL, Redis and Qdrant with persistent volumes. Use
 
 ## Upload and index a PDF
 
-Run these in separate terminals:
+If you used `./start`, both processes are already running. For manual startup,
+run these in separate terminals:
 
 ```sh
 uv run uvicorn company_rag.main:create_app --factory --reload
