@@ -16,3 +16,7 @@ uv run uvicorn 'company_rag.main:create_app' --factory --reload
 ```
 
 Start the worker separately with `uv run company-rag worker` for uploads.
+
+The document collection also includes Multi-search, RRF search, and Answer from
+chat. These requests use the existing chatId and token variables and expose the
+optional expansion flags in their JSON bodies.

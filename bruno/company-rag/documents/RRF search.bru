@@ -1,0 +1,27 @@
+meta {
+  name: RRF search
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/documents/{{chatId}}/rrf-search
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "question": "Which technical skills are listed?",
+    "include_rewrite": true,
+    "include_step_back": false,
+    "include_subquestions": false,
+    "include_hyde": false,
+    "max_variants": 4,
+    "hits_per_search": 10
+  }
+}

@@ -1,0 +1,27 @@
+meta {
+  name: Answer from chat
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/documents/{{chatId}}/answer
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "question": "Which technical skills are listed?",
+    "include_rewrite": true,
+    "include_step_back": false,
+    "include_subquestions": false,
+    "include_hyde": false,
+    "max_variants": 4,
+    "hits_per_search": 10
+  }
+}

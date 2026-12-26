@@ -1,0 +1,12 @@
+{
+  "Q01": ["resume"],
+  "Q02": ["resume"],
+  "Q03": ["resume"],
+  "Q04": ["employment_letter"],
+  "Q05": ["employment_letter"],
+  "Q06": ["employment_letter"],
+  "SQ01": ["resume"],
+  "SQ02": ["employment_letter"],
+  "SQ03": ["resume", "employment_letter"],
+  "SQ04": ["resume", "employment_letter"]
+}
