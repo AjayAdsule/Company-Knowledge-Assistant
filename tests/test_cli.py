@@ -13,6 +13,8 @@ from company_rag.services import retrieval_service
     "command",
     [
         "smoke",
+        "adopt-index",
+        "compare-rag",
         "index",
         "ask",
         "prompt",

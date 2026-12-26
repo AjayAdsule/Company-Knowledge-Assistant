@@ -7,12 +7,13 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from company_rag.repositories import user_repository, vector_repository
+from company_rag.repositories import chat_repository, upload_repository, vector_repository
 from company_rag.schemas.hyde import MAX_HYDE_PASSAGE_CHARS, HydePassage
 from company_rag.services import hyde_service
 from company_rag.services import retrieval_baseline_service as baseline_service
-from company_rag.services import uploaded_document_retrieval_service as retrieval
-from company_rag.services.document_description_service import MAX_DESCRIPTION_CONTEXT_CHARS
+from company_rag.services.documents.description import MAX_DESCRIPTION_CONTEXT_CHARS
+from company_rag.services.retrieval import chat_search as retrieval
+from company_rag.services.retrieval import variants as query_variants
 
 
 def _point(chunk_id: str, source: str, page: int, score: float, text: str = "real chunk"):
@@ -69,13 +70,15 @@ def test_retrieve_with_hyde_returns_only_real_chunks_and_preserves_filters(monke
     owner_id, chat_id = str(uuid4()), str(uuid4())
     document_ids = ["doc-1", "doc-2"]
     fake_passage = "The appointment letter outlines the fixed monthly basic salary."
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=document_ids))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
     monkeypatch.setattr(
-        retrieval, "load_chat_description_context", Mock(return_value="- Offer letter.")
+        upload_repository, "list_chat_document_ids", Mock(return_value=document_ids)
+    )
+    monkeypatch.setattr(
+        query_variants, "load_chat_description_context", Mock(return_value="- Offer letter.")
     )
     generate = Mock(return_value=fake_passage)
-    monkeypatch.setattr(retrieval, "generate_hyde_passage", generate)
+    monkeypatch.setattr(query_variants, "generate_hyde_passage", generate)
     embeddings = Mock()
     embeddings.embed_query.return_value = [0.2, 0.8]
     monkeypatch.setattr("company_rag.ingestion.embeddings.create_embeddings", lambda: embeddings)
@@ -102,13 +105,13 @@ def test_retrieve_with_hyde_returns_only_real_chunks_and_preserves_filters(monke
 def test_retrieve_with_hyde_rolls_back_on_context_load_error(monkeypatch):
     owner_id, chat_id = str(uuid4()), str(uuid4())
     db = Mock()
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=["doc-1"]))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(upload_repository, "list_chat_document_ids", Mock(return_value=["doc-1"]))
     monkeypatch.setattr(
-        retrieval, "load_chat_description_context", Mock(side_effect=RuntimeError("db down"))
+        query_variants, "load_chat_description_context", Mock(side_effect=RuntimeError("db down"))
     )
     generate = Mock(return_value="Hypothetical passage.")
-    monkeypatch.setattr(retrieval, "generate_hyde_passage", generate)
+    monkeypatch.setattr(query_variants, "generate_hyde_passage", generate)
     embeddings = Mock()
     embeddings.embed_query.return_value = [0.1, 0.2]
     monkeypatch.setattr("company_rag.ingestion.embeddings.create_embeddings", lambda: embeddings)
@@ -129,11 +132,11 @@ def test_retrieve_with_hyde_rolls_back_on_context_load_error(monkeypatch):
 
 def test_retrieve_with_hyde_falls_back_and_short_circuits_empty_chat(monkeypatch):
     owner_id, chat_id = str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=["doc-1"]))
-    monkeypatch.setattr(retrieval, "load_chat_description_context", Mock(return_value=""))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(upload_repository, "list_chat_document_ids", Mock(return_value=["doc-1"]))
+    monkeypatch.setattr(query_variants, "load_chat_description_context", Mock(return_value=""))
     monkeypatch.setattr(
-        retrieval, "generate_hyde_passage", Mock(side_effect=RuntimeError("model down"))
+        query_variants, "generate_hyde_passage", Mock(side_effect=RuntimeError("model down"))
     )
     embeddings = Mock()
     embeddings.embed_query.return_value = [0.4, 0.5]
@@ -150,9 +153,9 @@ def test_retrieve_with_hyde_falls_back_and_short_circuits_empty_chat(monkeypatch
     assert used_fallback is True
     assert search_text == "which company offer i accept"
 
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=[]))
+    monkeypatch.setattr(upload_repository, "list_chat_document_ids", Mock(return_value=[]))
     generate = Mock()
-    monkeypatch.setattr(retrieval, "generate_hyde_passage", generate)
+    monkeypatch.setattr(query_variants, "generate_hyde_passage", generate)
     response_empty, text_empty, fallback_empty = retrieval.retrieve_chat_documents_with_hyde(
         object(), owner_id, chat_id, "which company offer i accept"
     )
@@ -166,7 +169,7 @@ def test_compare_chat_hyde_records_queries_hits_and_fallback(monkeypatch):
     chat_id, owner_id = str(uuid4()), str(uuid4())
     database = object()
     monkeypatch.setattr(
-        user_repository, "find_chat", Mock(return_value=SimpleNamespace(owner_id=owner_id))
+        chat_repository, "find_chat", Mock(return_value=SimpleNamespace(owner_id=owner_id))
     )
     questions = [
         baseline_service.BaselineQuestion(question_id="Q01", question="work experience?"),

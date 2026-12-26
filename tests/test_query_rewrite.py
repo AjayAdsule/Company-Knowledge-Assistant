@@ -10,12 +10,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from company_rag.models.database import Account, Base, Chat, UploadedDocument
-from company_rag.repositories import user_repository, vector_repository
+from company_rag.repositories import chat_repository, upload_repository, vector_repository
 from company_rag.schemas.query_rewrite import MAX_REWRITTEN_QUERY_CHARS, QueryRewrite
-from company_rag.services import document_description_service as description_service
 from company_rag.services import query_rewrite_service
 from company_rag.services import retrieval_baseline_service as baseline_service
-from company_rag.services import uploaded_document_retrieval_service as retrieval
+from company_rag.services.documents import description as description_service
+from company_rag.services.retrieval import chat_search as retrieval
+from company_rag.services.retrieval import variants as query_variants
 
 
 def _sqlite_session() -> Session:
@@ -74,7 +75,7 @@ def test_list_ready_descriptions_excludes_other_owners_chats_and_non_ready_rows(
         )
         db.commit()
 
-        result = user_repository.list_ready_document_descriptions(db, chat_a1, owner_a)
+        result = upload_repository.list_ready_document_descriptions(db, chat_a1, owner_a)
 
     assert result == ["Target chat description."]
 
@@ -155,8 +156,10 @@ def test_query_rewrite_schema_rejects_invalid_outputs(payload):
 def test_retrieval_with_rewrite_disabled_does_not_call_rewrite(monkeypatch):
     database = object()
     owner_id, chat_id, document_id = str(uuid4()), str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=[document_id]))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(
+        upload_repository, "list_chat_document_ids", Mock(return_value=[document_id])
+    )
     embed_query = Mock(return_value=[0.1, 0.2])
     monkeypatch.setattr(
         "company_rag.ingestion.embeddings.create_embeddings",
@@ -165,7 +168,7 @@ def test_retrieval_with_rewrite_disabled_does_not_call_rewrite(monkeypatch):
     search = Mock(return_value=[])
     monkeypatch.setattr(vector_repository, "search_chat_documents", search)
     rewrite = Mock(side_effect=AssertionError("rewrite should not run when disabled"))
-    monkeypatch.setattr(retrieval, "rewrite_query", rewrite)
+    monkeypatch.setattr(query_variants, "rewrite_query", rewrite)
 
     response, search_query, used_fallback = retrieval.retrieve_chat_documents_with_query(
         database, owner_id, chat_id, "original question", use_query_rewrite=False
@@ -182,12 +185,14 @@ def test_retrieval_with_rewrite_disabled_does_not_call_rewrite(monkeypatch):
 def test_retrieval_with_rewrite_enabled_embeds_rewrite_and_keeps_filters(monkeypatch):
     database = object()
     owner_id, chat_id, document_id = str(uuid4()), str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=[document_id]))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(
+        upload_repository, "list_chat_document_ids", Mock(return_value=[document_id])
+    )
     load_hints = Mock(return_value="- Leave policy topics.")
-    monkeypatch.setattr(retrieval, "load_chat_description_context", load_hints)
+    monkeypatch.setattr(query_variants, "load_chat_description_context", load_hints)
     rewrite = Mock(return_value="Can unused annual leave carry forward?")
-    monkeypatch.setattr(retrieval, "rewrite_query", rewrite)
+    monkeypatch.setattr(query_variants, "rewrite_query", rewrite)
     embed_query = Mock(return_value=[0.3, 0.4])
     monkeypatch.setattr(
         "company_rag.ingestion.embeddings.create_embeddings",
@@ -223,10 +228,12 @@ def test_retrieval_with_rewrite_enabled_embeds_rewrite_and_keeps_filters(monkeyp
 def test_retrieval_falls_back_to_original_query_on_rewrite_failure(monkeypatch, error):
     database = object()
     owner_id, chat_id, document_id = str(uuid4()), str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=[document_id]))
-    monkeypatch.setattr(retrieval, "load_chat_description_context", Mock(return_value=""))
-    monkeypatch.setattr(retrieval, "rewrite_query", Mock(side_effect=error))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(
+        upload_repository, "list_chat_document_ids", Mock(return_value=[document_id])
+    )
+    monkeypatch.setattr(query_variants, "load_chat_description_context", Mock(return_value=""))
+    monkeypatch.setattr(query_variants, "rewrite_query", Mock(side_effect=error))
     embed_query = Mock(return_value=[0.5, 0.6])
     monkeypatch.setattr(
         "company_rag.ingestion.embeddings.create_embeddings",
@@ -248,13 +255,17 @@ def test_retrieval_falls_back_to_original_query_on_rewrite_failure(monkeypatch, 
 def test_retrieval_rolls_back_and_rewrites_without_hints_on_context_error(monkeypatch):
     database = Mock()
     owner_id, chat_id, document_id = str(uuid4()), str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=[document_id]))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
     monkeypatch.setattr(
-        retrieval, "load_chat_description_context", Mock(side_effect=RuntimeError("missing column"))
+        upload_repository, "list_chat_document_ids", Mock(return_value=[document_id])
+    )
+    monkeypatch.setattr(
+        query_variants,
+        "load_chat_description_context",
+        Mock(side_effect=RuntimeError("missing column")),
     )
     rewrite = Mock(return_value="clarified question")
-    monkeypatch.setattr(retrieval, "rewrite_query", rewrite)
+    monkeypatch.setattr(query_variants, "rewrite_query", rewrite)
     monkeypatch.setattr(
         "company_rag.ingestion.embeddings.create_embeddings",
         Mock(return_value=SimpleNamespace(embed_query=Mock(return_value=[0.1]))),
@@ -276,12 +287,12 @@ def test_retrieval_rolls_back_and_rewrites_without_hints_on_context_error(monkey
 def test_empty_chat_with_rewrite_enabled_skips_model_and_vector_search(monkeypatch):
     database = object()
     owner_id, chat_id = str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=[]))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(upload_repository, "list_chat_document_ids", Mock(return_value=[]))
     rewrite = Mock(side_effect=AssertionError("empty chat should not rewrite"))
     embed = Mock(side_effect=AssertionError("empty chat should not embed"))
     search = Mock(side_effect=AssertionError("empty chat should not search"))
-    monkeypatch.setattr(retrieval, "rewrite_query", rewrite)
+    monkeypatch.setattr(query_variants, "rewrite_query", rewrite)
     monkeypatch.setattr("company_rag.ingestion.embeddings.create_embeddings", embed)
     monkeypatch.setattr(vector_repository, "search_chat_documents", search)
 
@@ -301,7 +312,7 @@ def test_compare_chat_query_rewrite_records_queries_hits_and_fallback(monkeypatc
     chat_id, owner_id = str(uuid4()), str(uuid4())
     database = object()
     monkeypatch.setattr(
-        user_repository, "find_chat", Mock(return_value=SimpleNamespace(owner_id=owner_id))
+        chat_repository, "find_chat", Mock(return_value=SimpleNamespace(owner_id=owner_id))
     )
     questions = [
         baseline_service.BaselineQuestion(question_id="Q01", question="original one"),
@@ -349,7 +360,7 @@ def test_compare_chat_query_rewrite_records_queries_hits_and_fallback(monkeypatc
 def test_record_chat_retrieval_baseline_maps_chunk_id(monkeypatch):
     chat_id, owner_id = str(uuid4()), str(uuid4())
     monkeypatch.setattr(
-        user_repository, "find_chat", Mock(return_value=SimpleNamespace(owner_id=owner_id))
+        chat_repository, "find_chat", Mock(return_value=SimpleNamespace(owner_id=owner_id))
     )
     hit = SimpleNamespace(chunk_id="chunk-9", source="doc-9", page=3, score=0.61)
     monkeypatch.setattr(

@@ -6,10 +6,10 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
-from company_rag.controllers.auth import current_user
+from company_rag.controllers.dependencies import current_user
 from company_rag.core.database import get_db
 from company_rag.main import create_app
-from company_rag.repositories import document_repository
+from company_rag.repositories import pdf_storage
 from company_rag.schemas.answers import Answer, Citation
 from company_rag.schemas.retrieval import (
     ChatAnswerResponse,
@@ -19,7 +19,7 @@ from company_rag.schemas.retrieval import (
     StrategySearchResult,
 )
 from company_rag.services import policy_service
-from company_rag.services import uploaded_document_retrieval_service as retrieval
+from company_rag.services.retrieval import chat_answer as retrieval
 
 
 def _fused_chunk(chunk_id: str, source: str, page: int, score: float) -> FusedChunk:
@@ -132,7 +132,7 @@ def test_retrieval_controller_routes_multi_search_rrf_and_answer(monkeypatch):
 
         monkeypatch.setattr(
             "company_rag.controllers.retrieval.answer_chat_documents_with_rrf",
-            Mock(side_effect=document_repository.DocumentError("Chat was not found.")),
+            Mock(side_effect=pdf_storage.DocumentError("Chat was not found.")),
         )
         assert (
             client.post(f"/documents/{chat_id}/answer", json={"question": "q"}).status_code == 404

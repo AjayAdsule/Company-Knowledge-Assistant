@@ -15,6 +15,7 @@ from company_rag.ingestion import chunking, embeddings, pdf_loader
 
 @pytest.fixture(autouse=True)
 def isolate_settings_and_network(monkeypatch, tmp_path):
+    embeddings._cached_embeddings.cache_clear()
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("EMBEDDING_MODEL", raising=False)
 
@@ -60,7 +61,7 @@ def test_example_uses_configured_model_and_embeds_document_chunks(monkeypatch, c
     monkeypatch.setattr(chunking, "split_chunks", splitter)
 
     script = Path(__file__).resolve().parents[1] / "scripts/learning/inspect_pdf.py"
-    monkeypatch.setattr("company_rag.repositories.document_repository.resolve_policy", lambda x: x)
+    monkeypatch.setattr("company_rag.repositories.pdf_storage.resolve_policy", lambda x: x)
     runpy.run_path(str(script))["main"](["vectors"])
 
     constructor.assert_called_once_with(
@@ -75,3 +76,18 @@ def test_example_uses_configured_model_and_embeds_document_chunks(monkeypatch, c
     )
     model.embed_query.assert_not_called()
     assert "Vectors: 2 | Dimensions: 3" in capsys.readouterr().out
+
+
+def test_embedding_model_is_reused_for_concurrent_calls(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setenv("EMBEDDING_MODEL", "concurrency-test-model")
+    constructor = Mock()
+    constructor.return_value.embed_query.return_value = [0.1, 0.2]
+    monkeypatch.setattr(embeddings, "HuggingFaceEmbeddings", constructor)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        models = list(pool.map(lambda _: embeddings.create_embeddings(), range(8)))
+        vectors = list(pool.map(lambda model: model.embed_query("synthetic"), models))
+    assert all(model is models[0] for model in models)
+    assert vectors == [[0.1, 0.2]] * 8
+    constructor.assert_called_once()

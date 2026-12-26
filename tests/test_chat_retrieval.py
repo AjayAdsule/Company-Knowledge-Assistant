@@ -4,8 +4,13 @@ from uuid import uuid4
 
 import pytest
 
-from company_rag.repositories import document_repository, user_repository, vector_repository
-from company_rag.services import uploaded_document_retrieval_service as retrieval
+from company_rag.repositories import (
+    chat_repository,
+    pdf_storage,
+    upload_repository,
+    vector_repository,
+)
+from company_rag.services.retrieval import chat_search as retrieval
 
 
 def test_retrieval_checks_chat_owner_before_search(monkeypatch):
@@ -13,10 +18,10 @@ def test_retrieval_checks_chat_owner_before_search(monkeypatch):
     owner_id, chat_id = str(uuid4()), str(uuid4())
     owned = Mock(return_value=None)
     search = Mock()
-    monkeypatch.setattr(user_repository, "find_owned_chat", owned)
+    monkeypatch.setattr(chat_repository, "find_owned_chat", owned)
     monkeypatch.setattr(vector_repository, "search_chat_documents", search)
 
-    with pytest.raises(document_repository.DocumentError, match="Chat was not found"):
+    with pytest.raises(pdf_storage.DocumentError, match="Chat was not found"):
         retrieval.retrieve_chat_documents(database, owner_id, chat_id, "question")
 
     owned.assert_called_once_with(database, chat_id, owner_id)
@@ -26,8 +31,8 @@ def test_retrieval_checks_chat_owner_before_search(monkeypatch):
 def test_retrieval_returns_empty_for_chat_without_documents(monkeypatch):
     database = object()
     owner_id, chat_id = str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=[]))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(upload_repository, "list_chat_document_ids", Mock(return_value=[]))
     embed = Mock(side_effect=AssertionError("empty chat should not embed"))
     monkeypatch.setattr("company_rag.ingestion.embeddings.create_embeddings", embed)
 
@@ -41,8 +46,10 @@ def test_retrieval_returns_empty_for_chat_without_documents(monkeypatch):
 def test_retrieval_filters_weak_matches_and_limits_search_scope(monkeypatch):
     database = object()
     owner_id, chat_id, document_id = str(uuid4()), str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=[document_id]))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(
+        upload_repository, "list_chat_document_ids", Mock(return_value=[document_id])
+    )
     monkeypatch.setattr(
         "company_rag.ingestion.embeddings.create_embeddings",
         Mock(return_value=SimpleNamespace(embed_query=Mock(return_value=[0.1, 0.2]))),

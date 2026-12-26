@@ -7,12 +7,13 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from company_rag.repositories import user_repository, vector_repository
+from company_rag.repositories import chat_repository, upload_repository, vector_repository
 from company_rag.schemas.subquestions import MAX_SUBQUESTION_CHARS, Subquestions
 from company_rag.services import retrieval_baseline_service as baseline_service
 from company_rag.services import subquestions_service
-from company_rag.services import uploaded_document_retrieval_service as retrieval
-from company_rag.services.document_description_service import MAX_DESCRIPTION_CONTEXT_CHARS
+from company_rag.services.documents.description import MAX_DESCRIPTION_CONTEXT_CHARS
+from company_rag.services.retrieval import chat_search as retrieval
+from company_rag.services.retrieval import variants as query_variants
 
 
 def _point(chunk_id: str, source: str, page: int, score: float, text: str = "real chunk"):
@@ -81,13 +82,17 @@ def test_generate_subquestions_uses_json_schema_and_checks_hint_budget(monkeypat
 def test_retrieve_by_subquestions_runs_each_query_with_filters(monkeypatch):
     owner_id, chat_id = str(uuid4()), str(uuid4())
     document_ids = ["doc-1", "doc-2"]
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=document_ids))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
     monkeypatch.setattr(
-        retrieval, "load_chat_description_context", Mock(return_value="- Resume and offer letter.")
+        upload_repository, "list_chat_document_ids", Mock(return_value=document_ids)
+    )
+    monkeypatch.setattr(
+        query_variants,
+        "load_chat_description_context",
+        Mock(return_value="- Resume and offer letter."),
     )
     generate = Mock(return_value=["What are my skills?", "What is my salary?"])
-    monkeypatch.setattr(retrieval, "generate_subquestions", generate)
+    monkeypatch.setattr(query_variants, "generate_subquestions", generate)
     embeddings = Mock()
     embeddings.embed_query.side_effect = [[0.1, 0.2], [0.3, 0.4]]
     monkeypatch.setattr("company_rag.ingestion.embeddings.create_embeddings", lambda: embeddings)
@@ -122,13 +127,13 @@ def test_retrieve_by_subquestions_runs_each_query_with_filters(monkeypatch):
 def test_retrieve_by_subquestions_rolls_back_on_context_load_error(monkeypatch):
     owner_id, chat_id = str(uuid4()), str(uuid4())
     db = Mock()
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=["doc-1"]))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(upload_repository, "list_chat_document_ids", Mock(return_value=["doc-1"]))
     monkeypatch.setattr(
-        retrieval, "load_chat_description_context", Mock(side_effect=RuntimeError("db down"))
+        query_variants, "load_chat_description_context", Mock(side_effect=RuntimeError("db down"))
     )
     generate = Mock(return_value=["What is my salary?"])
-    monkeypatch.setattr(retrieval, "generate_subquestions", generate)
+    monkeypatch.setattr(query_variants, "generate_subquestions", generate)
     embeddings = Mock()
     embeddings.embed_query.return_value = [0.1, 0.2]
     monkeypatch.setattr("company_rag.ingestion.embeddings.create_embeddings", lambda: embeddings)
@@ -149,11 +154,11 @@ def test_retrieve_by_subquestions_rolls_back_on_context_load_error(monkeypatch):
 
 def test_retrieve_by_subquestions_falls_back_and_short_circuits_empty_chat(monkeypatch):
     owner_id, chat_id = str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=["doc-1"]))
-    monkeypatch.setattr(retrieval, "load_chat_description_context", Mock(return_value=""))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(upload_repository, "list_chat_document_ids", Mock(return_value=["doc-1"]))
+    monkeypatch.setattr(query_variants, "load_chat_description_context", Mock(return_value=""))
     monkeypatch.setattr(
-        retrieval, "generate_subquestions", Mock(side_effect=RuntimeError("model error"))
+        query_variants, "generate_subquestions", Mock(side_effect=RuntimeError("model error"))
     )
     embeddings = Mock()
     embeddings.embed_query.return_value = [0.5, 0.6]
@@ -170,9 +175,9 @@ def test_retrieve_by_subquestions_falls_back_and_short_circuits_empty_chat(monke
     assert used_fallback is True
     assert [q for q, _ in runs] == ["Part A and Part B?"]
 
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=[]))
+    monkeypatch.setattr(upload_repository, "list_chat_document_ids", Mock(return_value=[]))
     generate = Mock()
-    monkeypatch.setattr(retrieval, "generate_subquestions", generate)
+    monkeypatch.setattr(query_variants, "generate_subquestions", generate)
     runs_empty, fallback_empty = retrieval.retrieve_chat_documents_by_subquestions(
         object(), owner_id, chat_id, "Part A and Part B?"
     )
@@ -186,7 +191,7 @@ def test_compare_chat_subquestions_records_original_and_sub_results(monkeypatch)
     chat_id, owner_id = str(uuid4()), str(uuid4())
     database = object()
     monkeypatch.setattr(
-        user_repository, "find_chat", Mock(return_value=SimpleNamespace(owner_id=owner_id))
+        chat_repository, "find_chat", Mock(return_value=SimpleNamespace(owner_id=owner_id))
     )
     questions = [
         baseline_service.BaselineQuestion(question_id="SQ01", question="skills and salary?")

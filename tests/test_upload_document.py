@@ -2,19 +2,30 @@ from io import BytesIO
 
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
-from company_rag.controllers.auth import current_user
+from company_rag.controllers.dependencies import current_user
 from company_rag.core.database import get_db
 from company_rag.main import create_app
 from company_rag.models.database import Account
-from company_rag.repositories import document_repository
-from company_rag.services import document_service
+from company_rag.repositories import pdf_storage
+from company_rag.services.documents import upload as document_service
 
 
 def validation_app():
     app = create_app()
     app.dependency_overrides[current_user] = lambda: Account(id="test-owner")
-    app.dependency_overrides[get_db] = lambda: None
+
+    def database():
+        engine = create_engine("sqlite://")
+        try:
+            with Session(engine) as db:
+                yield db
+        finally:
+            engine.dispose()
+
+    app.dependency_overrides[get_db] = database
     return app
 
 
@@ -69,7 +80,7 @@ def test_upload_document_rejects_empty_text_pdf(monkeypatch):
 
 
 def test_upload_document_stores_generated_id(monkeypatch, tmp_path):
-    monkeypatch.setattr(document_repository, "UPLOADS_DIR", tmp_path)
+    monkeypatch.setattr(pdf_storage, "UPLOADS_DIR", tmp_path)
     monkeypatch.setattr(
         document_service,
         "PdfReader",

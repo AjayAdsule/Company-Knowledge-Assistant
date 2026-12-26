@@ -12,12 +12,12 @@ from company_rag.core.config import AuthSettings, get_auth_settings
 from company_rag.core.database import get_db
 from company_rag.main import create_app
 from company_rag.models.database import Account, Base
-from company_rag.services import document_service
+from company_rag.services.documents import upload as document_service
 
 
 @pytest.fixture
 def auth_client(monkeypatch, tmp_path):
-    from company_rag.repositories import document_repository
+    from company_rag.repositories import pdf_storage
 
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
@@ -36,7 +36,7 @@ def auth_client(monkeypatch, tmp_path):
 
     app.dependency_overrides[get_db] = database
     app.dependency_overrides[get_auth_settings] = lambda: settings
-    monkeypatch.setattr(document_repository, "UPLOADS_DIR", tmp_path)
+    monkeypatch.setattr(pdf_storage, "UPLOADS_DIR", tmp_path)
     with TestClient(app) as client:
         yield client, settings, engine
     engine.dispose()
@@ -194,16 +194,16 @@ def test_upload_owner_and_other_user(auth_client, monkeypatch):
 def test_recovery_checks_existing_job(
     auth_client, monkeypatch, state, expected_status, enqueue_calls
 ):
-    from company_rag.repositories import document_repository, user_repository
+    from company_rag.repositories import chat_repository, pdf_storage, upload_repository
 
     client, _, engine = auth_client
     alice = register_login(client)
     owner_id = client.get("/auth/me", headers=alice).json()["id"]
-    document_id, _ = document_repository.save_upload(b"stored PDF")
+    document_id, _ = pdf_storage.save_upload(b"stored PDF")
     with Session(engine) as db:
-        chat = user_repository.create_chat(db, owner_id)
+        chat = chat_repository.create_chat(db, owner_id)
         chat_id = chat.id
-        user_repository.record_upload(db, document_id, owner_id, chat_id)
+        upload_repository.record_upload(db, document_id, owner_id, chat_id)
     job_id = f"index-{document_id}"
     stored = (
         None
@@ -231,16 +231,16 @@ def test_recovery_checks_existing_job(
 
 
 def test_recovery_denies_other_owner_before_queue_read(auth_client, monkeypatch):
-    from company_rag.repositories import document_repository, user_repository
+    from company_rag.repositories import chat_repository, pdf_storage, upload_repository
 
     client, _, engine = auth_client
     alice = register_login(client)
     bob = register_login(client, "bob@example.com")
     owner_id = client.get("/auth/me", headers=alice).json()["id"]
-    document_id, _ = document_repository.save_upload(b"stored PDF")
+    document_id, _ = pdf_storage.save_upload(b"stored PDF")
     with Session(engine) as db:
-        chat = user_repository.create_chat(db, owner_id)
-        user_repository.record_upload(db, document_id, owner_id, chat.id)
+        chat = chat_repository.create_chat(db, owner_id)
+        upload_repository.record_upload(db, document_id, owner_id, chat.id)
     read_job = AsyncMock()
     monkeypatch.setattr(document_service, "find_job_state", read_job)
 
@@ -251,15 +251,15 @@ def test_recovery_denies_other_owner_before_queue_read(auth_client, monkeypatch)
 
 
 def test_recovery_hides_queue_errors_and_preserves_upload(auth_client, monkeypatch):
-    from company_rag.repositories import document_repository, user_repository
+    from company_rag.repositories import chat_repository, pdf_storage, upload_repository
 
     client, _, engine = auth_client
     alice = register_login(client)
     owner_id = client.get("/auth/me", headers=alice).json()["id"]
-    document_id, path = document_repository.save_upload(b"stored PDF")
+    document_id, path = pdf_storage.save_upload(b"stored PDF")
     with Session(engine) as db:
-        chat = user_repository.create_chat(db, owner_id)
-        user_repository.record_upload(db, document_id, owner_id, chat.id)
+        chat = chat_repository.create_chat(db, owner_id)
+        upload_repository.record_upload(db, document_id, owner_id, chat.id)
     read_job = AsyncMock(side_effect=RuntimeError("private Redis details"))
     monkeypatch.setattr(document_service, "find_job_state", read_job)
 
@@ -282,7 +282,7 @@ def test_validation_does_not_echo_password(auth_client):
 def test_upload_database_failure_cleans_file(auth_client, monkeypatch, tmp_path):
     from sqlalchemy.exc import OperationalError
 
-    from company_rag.repositories import user_repository
+    from company_rag.repositories import upload_repository
 
     client, _, _ = auth_client
     headers = register_login(client)
@@ -298,7 +298,7 @@ def test_upload_database_failure_cleans_file(auth_client, monkeypatch, tmp_path)
     def fail(*args):
         raise OperationalError("private SQL", {}, Exception("private server path"))
 
-    monkeypatch.setattr(user_repository, "record_upload", fail)
+    monkeypatch.setattr(upload_repository, "record_upload", fail)
     response = client.post(
         "/upload-document",
         headers=headers,
@@ -308,3 +308,29 @@ def test_upload_database_failure_cleans_file(auth_client, monkeypatch, tmp_path)
     assert response.status_code == 503
     assert "private" not in response.text
     assert not list(tmp_path.glob("*.pdf"))
+
+
+def test_upload_size_limit_returns_413(auth_client):
+    client, _, _ = auth_client
+    headers = register_login(client)
+    chat_id = client.post("/chats", headers=headers, json={"title": "size check"}).json()["chat_id"]
+    response = client.post(
+        "/upload-document",
+        headers=headers,
+        data={"chat_id": chat_id},
+        files={
+            "file": ("large.pdf", b"x" * (document_service.MAX_UPLOAD_BYTES + 1), "application/pdf")
+        },
+    )
+    assert response.status_code == 413
+
+
+@pytest.mark.parametrize("body", [{}, {"question": None}, {"question": 42}, {"question": ""}])
+def test_direct_retrieval_requires_valid_question_body(auth_client, body):
+    client, _, _ = auth_client
+    headers = register_login(client)
+    chat_id = client.post("/chats", headers=headers, json={"title": "query check"}).json()[
+        "chat_id"
+    ]
+    response = client.post(f"/documents/{chat_id}/retrieve", headers=headers, json=body)
+    assert response.status_code == 422

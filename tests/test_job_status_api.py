@@ -12,7 +12,7 @@ from company_rag.core.config import AuthSettings, get_auth_settings
 from company_rag.core.database import get_db
 from company_rag.main import create_app
 from company_rag.models.database import Base, UploadedDocument
-from company_rag.repositories import user_repository
+from company_rag.repositories import chat_repository
 from company_rag.services import job_status_service
 
 DOCUMENT_ID = "9e2a6fe3-4331-4a7c-a86f-e364cf514480"
@@ -60,7 +60,7 @@ def job_client():
             headers[name] = {"Authorization": f"Bearer {token}"}
         alice_id = client.get("/auth/me", headers=headers["alice"]).json()["id"]
         with Session(engine) as db:
-            chat = user_repository.create_chat(db, alice_id)
+            chat = chat_repository.create_chat(db, alice_id)
             db.add(UploadedDocument(id=DOCUMENT_ID, owner_id=alice_id, chat_id=chat.id))
             db.commit()
         yield client, headers

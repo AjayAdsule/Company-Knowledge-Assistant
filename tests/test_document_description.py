@@ -5,10 +5,10 @@ from unittest.mock import Mock
 import pytest
 from langchain_core.documents import Document
 
-from company_rag.repositories import user_repository
-from company_rag.repositories.document_repository import DocumentError
-from company_rag.services import document_description_service as description_service
-from company_rag.services import pdf_indexing_service
+from company_rag.repositories import upload_repository
+from company_rag.repositories.pdf_storage import DocumentError
+from company_rag.services.documents import description as description_service
+from company_rag.services.documents import indexing as pdf_indexing_service
 
 
 def test_build_document_sample_is_bounded_and_spans_document():
@@ -65,10 +65,10 @@ def test_uploaded_description_records_generation_outcome(
     monkeypatch, state, description, expected_status
 ):
     monkeypatch.setattr(
-        user_repository, "find_document_description_state", Mock(return_value=state)
+        upload_repository, "find_document_description_state", Mock(return_value=state)
     )
     save = Mock()
-    monkeypatch.setattr(user_repository, "save_document_description", save)
+    monkeypatch.setattr(upload_repository, "save_document_description", save)
     generate = Mock(return_value=description)
     if expected_status == "failed":
         generate.side_effect = RuntimeError("provider error")
@@ -84,14 +84,14 @@ def test_uploaded_description_records_generation_outcome(
 
 def test_ready_description_is_reused_without_another_model_call(monkeypatch):
     monkeypatch.setattr(
-        user_repository,
+        upload_repository,
         "find_document_description_state",
         Mock(return_value=("ready", "Existing topic description.")),
     )
     generate = Mock()
     save = Mock()
     monkeypatch.setattr(pdf_indexing_service, "generate_document_description", generate)
-    monkeypatch.setattr(user_repository, "save_document_description", save)
+    monkeypatch.setattr(upload_repository, "save_document_description", save)
 
     pdf_indexing_service.PdfIndexingService._describe_uploaded_document(
         "document-id",
@@ -104,7 +104,9 @@ def test_ready_description_is_reused_without_another_model_call(monkeypatch):
 
 
 def test_description_rejects_upload_not_found_for_owner_and_chat(monkeypatch):
-    monkeypatch.setattr(user_repository, "find_document_description_state", Mock(return_value=None))
+    monkeypatch.setattr(
+        upload_repository, "find_document_description_state", Mock(return_value=None)
+    )
 
     with pytest.raises(DocumentError, match="ownership does not match"):
         pdf_indexing_service.PdfIndexingService._describe_uploaded_document(

@@ -8,8 +8,8 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from qdrant_client import QdrantClient
 
 from company_rag import cli
-from company_rag.repositories import document_repository, vector_repository
-from company_rag.services import pdf_indexing_service as service
+from company_rag.repositories import pdf_storage, vector_repository
+from company_rag.services.documents import indexing as service
 
 
 def write_pdf(path, text=None):
@@ -37,7 +37,7 @@ def write_pdf(path, text=None):
 def policies(tmp_path, monkeypatch):
     folder = tmp_path / "policies"
     folder.mkdir()
-    monkeypatch.setattr(document_repository, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(pdf_storage, "DATA_DIR", tmp_path)
     return folder
 
 
@@ -87,7 +87,7 @@ def test_single_document_then_repeat_and_batch(policies, monkeypatch, capsys):
 def test_repeat_uploaded_document_upserts_same_points(tmp_path, monkeypatch):
     uploads = tmp_path / "uploads"
     uploads.mkdir()
-    monkeypatch.setattr(document_repository, "UPLOADS_DIR", uploads)
+    monkeypatch.setattr(pdf_storage, "UPLOADS_DIR", uploads)
     document_id = "9e2a6fe3-4331-4a7c-a86f-e364cf514480"
     write_pdf(uploads / f"{document_id}.pdf", "Fictional upload content. " * 20)
     database = str(tmp_path / "uploaded-vectors")
@@ -98,7 +98,7 @@ def test_repeat_uploaded_document_upserts_same_points(tmp_path, monkeypatch):
     model.embed_documents.side_effect = lambda texts: [[1.0] * 384 for text in texts]
     monkeypatch.setattr(service, "create_embeddings", Mock(return_value=model))
     monkeypatch.setattr(
-        service.user_repository,
+        service.upload_repository,
         "find_document_description_state",
         Mock(return_value=("ready", "A fictional upload.")),
     )
@@ -137,8 +137,8 @@ def test_reject_invalid_document_ids(policies, source):
     outside = policies.parent / "other.pdf"
     write_pdf(outside, "Outside")
     (policies / "link.pdf").symlink_to(outside)
-    with pytest.raises(document_repository.DocumentError):
-        document_repository.resolve_policy(source)
+    with pytest.raises(pdf_storage.DocumentError):
+        pdf_storage.resolve_policy(source)
 
 
 @pytest.mark.parametrize(

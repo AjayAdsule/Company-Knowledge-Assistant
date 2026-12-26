@@ -1,5 +1,6 @@
 """Verify multi-PDF indexing without PDF parsing, model downloads or Qdrant."""
 
+from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import NAMESPACE_URL, uuid5
 
@@ -7,8 +8,8 @@ import pytest
 from langchain_core.documents import Document
 
 from company_rag import cli
-from company_rag.repositories import document_repository, vector_repository
-from company_rag.services import pdf_indexing_service
+from company_rag.repositories import pdf_storage, vector_repository
+from company_rag.services.documents import indexing as pdf_indexing_service
 
 
 def test_indexes_each_pdf_and_reuses_ids_on_repeat(monkeypatch, tmp_path):
@@ -16,7 +17,7 @@ def test_indexes_each_pdf_and_reuses_ids_on_repeat(monkeypatch, tmp_path):
     policies.mkdir(parents=True)
     for name in ["security_policy.pdf", "leave_policy.pdf", "ignore.txt", "empty.pdf"]:
         (policies / name).write_bytes(b"stub")
-    monkeypatch.setattr(document_repository, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(pdf_storage, "DATA_DIR", tmp_path / "data")
 
     def load(source):
         if source.name == "empty.pdf":
@@ -33,6 +34,24 @@ def test_indexes_each_pdf_and_reuses_ids_on_repeat(monkeypatch, tmp_path):
 
     stored = {}
     client = Mock()
+    monkeypatch.setenv("EMBEDDING_MODEL", "test-model")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "384")
+    client.get_collection.return_value = SimpleNamespace(
+        config=SimpleNamespace(
+            params=SimpleNamespace(
+                vectors=vector_repository.models.VectorParams(
+                    size=384, distance=vector_repository.models.Distance.COSINE
+                )
+            ),
+            metadata={
+                "company_rag_embedding": {
+                    "model": "test-model",
+                    "dimensions": 384,
+                    "normalize": True,
+                }
+            },
+        )
+    )
     client.collection_exists.return_value = True
 
     def upsert(*, collection_name, points, wait):
@@ -74,7 +93,7 @@ def test_closes_client_if_loading_fails(monkeypatch, tmp_path):
     policies = tmp_path / "data" / "policies"
     policies.mkdir(parents=True)
     (policies / "broken.pdf").write_bytes(b"stub")
-    monkeypatch.setattr(document_repository, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(pdf_storage, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(pdf_indexing_service, "create_embeddings", Mock())
     monkeypatch.setattr(
         pdf_indexing_service, "load_pdf", Mock(side_effect=ValueError("Invalid PDF"))

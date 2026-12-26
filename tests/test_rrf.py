@@ -10,8 +10,8 @@ from company_rag.schemas.retrieval import (
     RetrievedChunk,
     StrategySearchResult,
 )
-from company_rag.services import rrf_service
-from company_rag.services import uploaded_document_retrieval_service as retrieval
+from company_rag.services.retrieval import chat_search as retrieval
+from company_rag.services.retrieval import fusion as rrf_service
 
 
 def _chunk(chunk_id: str, score: float, page: int = 1, source: str = "doc-1") -> RetrievedChunk:

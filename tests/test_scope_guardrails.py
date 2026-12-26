@@ -152,6 +152,20 @@ def test_allowed_question_is_screened_before_client_construction(monkeypatch):
 
     model.with_structured_output.return_value.invoke.side_effect = screen
     client = Mock()
+    monkeypatch.setenv("EMBEDDING_MODEL", "test-model")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "2")
+    client.get_collection.return_value = SimpleNamespace(
+        config=SimpleNamespace(
+            params=SimpleNamespace(
+                vectors=vector_repository.models.VectorParams(
+                    size=2, distance=vector_repository.models.Distance.COSINE
+                )
+            ),
+            metadata={
+                "company_rag_embedding": {"model": "test-model", "dimensions": 2, "normalize": True}
+            },
+        )
+    )
     points = [SimpleNamespace(payload={"text": "A synthetic policy"})]
     client.query_points.return_value = SimpleNamespace(points=points)
 

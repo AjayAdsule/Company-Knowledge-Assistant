@@ -7,11 +7,12 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from company_rag.repositories import user_repository, vector_repository
+from company_rag.repositories import chat_repository, upload_repository, vector_repository
 from company_rag.schemas.step_back import MAX_STEP_BACK_QUESTION_CHARS, StepBackQuestion
 from company_rag.services import retrieval_baseline_service as baseline_service
 from company_rag.services import step_back_service
-from company_rag.services import uploaded_document_retrieval_service as retrieval
+from company_rag.services.retrieval import chat_search as retrieval
+from company_rag.services.retrieval import variants as query_variants
 
 
 def _point(chunk_id: str, source: str, page: int, score: float, text: str = "real chunk"):
@@ -71,10 +72,12 @@ def test_retrieve_rejects_simultaneous_rewrite_and_step_back():
 def test_retrieve_with_step_back_embeds_step_back_and_preserves_filters(monkeypatch):
     owner_id, chat_id = str(uuid4()), str(uuid4())
     document_ids = ["doc-1", "doc-2"]
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=document_ids))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
     monkeypatch.setattr(
-        retrieval,
+        upload_repository, "list_chat_document_ids", Mock(return_value=document_ids)
+    )
+    monkeypatch.setattr(
+        query_variants,
         "generate_step_back_question",
         Mock(return_value="What are the annual leave carry-forward rules?"),
     )
@@ -106,10 +109,12 @@ def test_retrieve_with_step_back_embeds_step_back_and_preserves_filters(monkeypa
 
 def test_retrieve_with_step_back_falls_back_on_error(monkeypatch):
     owner_id, chat_id = str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=["doc-1"]))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(upload_repository, "list_chat_document_ids", Mock(return_value=["doc-1"]))
     monkeypatch.setattr(
-        retrieval, "generate_step_back_question", Mock(side_effect=RuntimeError("provider error"))
+        query_variants,
+        "generate_step_back_question",
+        Mock(side_effect=RuntimeError("provider error")),
     )
     embeddings = Mock()
     embeddings.embed_query.return_value = [0.3, 0.4]
@@ -135,10 +140,10 @@ def test_retrieve_with_step_back_falls_back_on_error(monkeypatch):
 
 def test_retrieve_with_step_back_short_circuits_empty_chat(monkeypatch):
     owner_id, chat_id = str(uuid4()), str(uuid4())
-    monkeypatch.setattr(user_repository, "find_owned_chat", Mock(return_value=object()))
-    monkeypatch.setattr(user_repository, "list_chat_document_ids", Mock(return_value=[]))
+    monkeypatch.setattr(chat_repository, "find_owned_chat", Mock(return_value=object()))
+    monkeypatch.setattr(upload_repository, "list_chat_document_ids", Mock(return_value=[]))
     generate = Mock()
-    monkeypatch.setattr(retrieval, "generate_step_back_question", generate)
+    monkeypatch.setattr(query_variants, "generate_step_back_question", generate)
     create_embeddings = Mock()
     monkeypatch.setattr("company_rag.ingestion.embeddings.create_embeddings", create_embeddings)
 
@@ -157,7 +162,7 @@ def test_compare_chat_step_back_records_queries_hits_and_fallback(monkeypatch):
     chat_id, owner_id = str(uuid4()), str(uuid4())
     database = object()
     monkeypatch.setattr(
-        user_repository, "find_chat", Mock(return_value=SimpleNamespace(owner_id=owner_id))
+        chat_repository, "find_chat", Mock(return_value=SimpleNamespace(owner_id=owner_id))
     )
     questions = [
         baseline_service.BaselineQuestion(question_id="Q01", question="original one"),
