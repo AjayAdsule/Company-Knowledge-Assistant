@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from company_rag.core.config import EmbeddingSettings
-from company_rag.repositories import user_repository, vector_repository
+from company_rag.repositories import chat_repository, vector_repository
 from company_rag.schemas.retrieval_baseline import (
     BaselineHit,
     BaselineQuestionResult,
@@ -26,7 +26,7 @@ from company_rag.schemas.retrieval_baseline import (
     SubquestionsComparison,
     SubquestionsComparisonItem,
 )
-from company_rag.services.uploaded_document_retrieval_service import (
+from company_rag.services.retrieval.chat_search import (
     retrieve_chat_documents_by_subquestions,
     retrieve_chat_documents_with_hyde,
     retrieve_chat_documents_with_query,
@@ -103,7 +103,7 @@ def record_chat_retrieval_baseline(
 ) -> RetrievalBaseline:
     """Measure direct retrieval for one chat's files without calling an LLM."""
     canonical_chat_id = str(UUID(chat_id))
-    chat = user_repository.find_chat(db, canonical_chat_id)
+    chat = chat_repository.find_chat(db, canonical_chat_id)
     if chat is None:
         raise ValueError("Chat was not found.")
 
@@ -132,7 +132,7 @@ def compare_chat_query_rewrite(
 ) -> QueryRewriteComparison:
     """Compare original-query and rewritten-query retrieval on the same chat and questions."""
     canonical_chat_id = str(UUID(chat_id))
-    chat = user_repository.find_chat(db, canonical_chat_id)
+    chat = chat_repository.find_chat(db, canonical_chat_id)
     if chat is None:
         raise ValueError("Chat was not found.")
 
@@ -165,7 +165,7 @@ def compare_chat_step_back(
 ) -> StepBackComparison:
     """Compare original-query and step-back retrieval on the same chat and questions."""
     canonical_chat_id = str(UUID(chat_id))
-    chat = user_repository.find_chat(db, canonical_chat_id)
+    chat = chat_repository.find_chat(db, canonical_chat_id)
     if chat is None:
         raise ValueError("Chat was not found.")
 
@@ -198,7 +198,7 @@ def compare_chat_subquestions(
 ) -> SubquestionsComparison:
     """Compare original-query retrieval against decomposed subquestion retrieval."""
     canonical_chat_id = str(UUID(chat_id))
-    chat = user_repository.find_chat(db, canonical_chat_id)
+    chat = chat_repository.find_chat(db, canonical_chat_id)
     if chat is None:
         raise ValueError("Chat was not found.")
 
@@ -249,7 +249,7 @@ def compare_chat_hyde(
 ) -> HydeComparison:
     """Compare original-query and HyDE retrieval on the same chat and questions."""
     canonical_chat_id = str(UUID(chat_id))
-    chat = user_repository.find_chat(db, canonical_chat_id)
+    chat = chat_repository.find_chat(db, canonical_chat_id)
     if chat is None:
         raise ValueError("Chat was not found.")
 

@@ -39,6 +39,14 @@ class EmbeddingSettings(BaseSettings):
     )
 
     embedding_model: str = Field(min_length=1)
+    embedding_dimensions: int = Field(default=384, ge=1)
+
+
+class VectorSettings(BaseSettings):
+    """Qdrant endpoint shared by indexing and retrieval."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    qdrant_url: str = "http://localhost:6333"
 
 
 class RetrievalSettings(BaseSettings):

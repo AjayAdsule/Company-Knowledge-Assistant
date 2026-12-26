@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from company_rag.core.config import AuthSettings
 from company_rag.models.database import Account
-from company_rag.repositories import user_repository
+from company_rag.repositories import account_repository
 from company_rag.schemas.auth import Credentials, TokenResponse
 
 passwords = PasswordHash.recommended()
@@ -27,7 +27,7 @@ class AccountExistsError(ValueError):
 
 def register(db: Session, credentials: Credentials) -> Account:
     try:
-        return user_repository.create_account(
+        return account_repository.create_account(
             db, str(credentials.email), passwords.hash(credentials.password.get_secret_value())
         )
     except IntegrityError:
@@ -36,7 +36,7 @@ def register(db: Session, credentials: Credentials) -> Account:
 
 
 def login(db: Session, credentials: Credentials, settings: AuthSettings) -> TokenResponse:
-    account = user_repository.find_by_email(db, str(credentials.email))
+    account = account_repository.find_by_email(db, str(credentials.email))
     stored_hash = account.password_hash if account and account.password_hash else DUMMY_HASH
     valid = passwords.verify(credentials.password.get_secret_value(), stored_hash)
     if not account or not valid or not account.is_active or not account.password_hash:

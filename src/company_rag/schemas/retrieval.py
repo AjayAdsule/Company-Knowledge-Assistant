@@ -33,6 +33,12 @@ class StrategySearchResult(BaseModel):
     chunks: list[RetrievedChunk]
 
 
+class DocumentRetrievalRequest(BaseModel):
+    """Required question for direct retrieval, with shared service validation."""
+
+    question: str = Field(min_length=1)
+
+
 class MultiSearchRequest(BaseModel):
     """Opt-in request body for testing multi-search retrieval on a chat."""
 
@@ -47,6 +53,13 @@ class MultiSearchRequest(BaseModel):
     hits_per_search: int = Field(default=10, ge=1, le=50)
 
 
+class StrategyOutcome(BaseModel):
+    """Execution status retained even when its queries are deduplicated."""
+
+    strategy: str
+    used_fallback: bool = False
+
+
 class MultiSearchResponse(BaseModel):
     """Labeled ranked chunk lists from multiple retrieval strategies for one chat."""
 
@@ -54,6 +67,7 @@ class MultiSearchResponse(BaseModel):
 
     chat_id: str
     searches: list[StrategySearchResult]
+    strategy_outcomes: list[StrategyOutcome] = Field(default_factory=list)
 
 
 class FusedChunk(BaseModel):

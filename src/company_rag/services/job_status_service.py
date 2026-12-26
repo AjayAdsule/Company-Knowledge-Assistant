@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from company_rag.repositories.job_repository import find_job_state
-from company_rag.repositories.user_repository import find_owned_upload
+from company_rag.repositories.upload_repository import find_owned_upload
 from company_rag.schemas.job import IngestionJobPayload, JobStatusResponse
 
 

@@ -4,13 +4,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 
-from company_rag.controllers.auth import CurrentUser, Db
-from company_rag.repositories.user_repository import (
-    create_chat,
-    find_owned_chat,
-    list_chat_uploads,
-    list_owned_chats,
-)
+from company_rag.controllers.dependencies import CurrentUser, Db
+from company_rag.repositories.chat_repository import create_chat, find_owned_chat, list_owned_chats
+from company_rag.repositories.upload_repository import list_chat_uploads
 from company_rag.schemas.chat import ChatDocumentResponse, ChatResponse, CreateChatRequest
 
 router = APIRouter(prefix="/chats", tags=["chats"])

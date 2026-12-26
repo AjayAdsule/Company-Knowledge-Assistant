@@ -3,11 +3,11 @@ from pathlib import Path
 from langchain_core.documents import Document
 from pypdf import PdfReader
 
-from company_rag.repositories import document_repository
+from company_rag.repositories import pdf_storage
 
 
 def load_pdf(pdf_path: str | Path) -> list[Document]:
-    path = document_repository.DATA_DIR / pdf_path
+    path = pdf_storage.DATA_DIR / pdf_path
     reader = PdfReader(path)
     documents = []
     for page_number, page in enumerate(reader.pages):

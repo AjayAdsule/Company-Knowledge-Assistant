@@ -4,10 +4,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 
-from company_rag.controllers.auth import CurrentUser, Db
-from company_rag.repositories import document_repository
+from company_rag.controllers.dependencies import CurrentUser, Db
+from company_rag.repositories import pdf_storage
+from company_rag.repositories.vector_repository import IndexCompatibilityError
 from company_rag.schemas.retrieval import (
     ChatAnswerResponse,
+    DocumentRetrievalRequest,
     DocumentRetrievalResponse,
     FusedSearchResponse,
     MultiSearchRequest,
@@ -15,8 +17,8 @@ from company_rag.schemas.retrieval import (
     RRFSearchRequest,
 )
 from company_rag.services.policy_service import AnswerGenerationError
-from company_rag.services.uploaded_document_retrieval_service import (
-    answer_chat_documents_with_rrf,
+from company_rag.services.retrieval.chat_answer import answer_chat_documents_with_rrf
+from company_rag.services.retrieval.chat_search import (
     retrieve_chat_documents,
     retrieve_chat_documents_multi_search,
     retrieve_chat_documents_rrf,
@@ -27,12 +29,14 @@ router = APIRouter(prefix="/documents", tags=["retrieval"])
 
 @router.post("/{chat_id}/retrieve", response_model=DocumentRetrievalResponse)
 def retrieve_documents_in_chat(
-    chat_id: UUID, question: dict[str, str], user: CurrentUser, db: Db
+    chat_id: UUID, question: DocumentRetrievalRequest, user: CurrentUser, db: Db
 ) -> DocumentRetrievalResponse:
     try:
-        return retrieve_chat_documents(db, user.id, str(chat_id), question.get("question"))
-    except document_repository.DocumentError:
+        return retrieve_chat_documents(db, user.id, str(chat_id), question.question)
+    except pdf_storage.DocumentError:
         raise HTTPException(404, "Chat was not found.") from None
+    except IndexCompatibilityError:
+        raise HTTPException(503, "Document index configuration requires maintenance.") from None
     except ValueError:
         raise HTTPException(422, "A valid question is required.") from None
 
@@ -55,8 +59,10 @@ def multi_search_documents_in_chat(
             max_variants=body.max_variants,
             hits_per_search=body.hits_per_search,
         )
-    except document_repository.DocumentError:
+    except pdf_storage.DocumentError:
         raise HTTPException(404, "Chat was not found.") from None
+    except IndexCompatibilityError:
+        raise HTTPException(503, "Document index configuration requires maintenance.") from None
     except ValueError:
         raise HTTPException(422, "A valid question is required.") from None
 
@@ -81,8 +87,10 @@ def rrf_search_documents_in_chat(
             rrf_k=body.rrf_k,
             limit=body.limit,
         )
-    except document_repository.DocumentError:
+    except pdf_storage.DocumentError:
         raise HTTPException(404, "Chat was not found.") from None
+    except IndexCompatibilityError:
+        raise HTTPException(503, "Document index configuration requires maintenance.") from None
     except ValueError:
         raise HTTPException(422, "A valid question is required.") from None
 
@@ -107,8 +115,10 @@ def answer_documents_in_chat(
             rrf_k=body.rrf_k,
             limit=body.limit,
         )
-    except document_repository.DocumentError:
+    except pdf_storage.DocumentError:
         raise HTTPException(404, "Chat was not found.") from None
+    except IndexCompatibilityError:
+        raise HTTPException(503, "Document index configuration requires maintenance.") from None
     except ValueError:
         raise HTTPException(422, "A valid question is required.") from None
     except AnswerGenerationError:

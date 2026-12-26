@@ -8,7 +8,7 @@ from bullmq import Job, Worker
 
 from company_rag.core.config import QueueSettings
 from company_rag.schemas.job import IngestionJobPayload
-from company_rag.services.pdf_indexing_service import index_uploaded_pdf
+from company_rag.services.documents.indexing import index_uploaded_pdf
 
 
 async def process_document(job: Job, token: str | None = None) -> dict[str, str | int]:

@@ -3,7 +3,7 @@
 import argparse
 
 from company_rag.ingestion import chunking, embeddings, pdf_loader
-from company_rag.repositories.document_repository import resolve_policy
+from company_rag.repositories.pdf_storage import resolve_policy
 
 
 def main(argv: list[str] | None = None) -> None:

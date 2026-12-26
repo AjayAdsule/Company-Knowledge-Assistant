@@ -15,9 +15,9 @@ from qdrant_client import QdrantClient
 from company_rag.ingestion.chunking import split_chunks
 from company_rag.ingestion.embeddings import create_embeddings
 from company_rag.ingestion.pdf_loader import load_pdf
-from company_rag.repositories import document_repository, user_repository, vector_repository
-from company_rag.repositories.document_repository import DocumentError
-from company_rag.services.document_description_service import generate_document_description
+from company_rag.repositories import pdf_storage, upload_repository, vector_repository
+from company_rag.repositories.pdf_storage import DocumentError
+from company_rag.services.documents.description import generate_document_description
 
 
 @dataclass(frozen=True)
@@ -44,14 +44,14 @@ class PdfIndexingService:
 
     def index_policy_pdf(self, document_id: str) -> PdfIndexingResult:
         """Read only the selected local policy. Preserve its ID for citations and retries."""
-        pdf_path = document_repository.resolve_policy(document_id)
+        pdf_path = pdf_storage.resolve_policy(document_id)
         return self._index_pdf_file(document_id, pdf_path)
 
     def index_uploaded_pdf(
         self, document_id: str, owner_id: str, chat_id: str
     ) -> PdfIndexingResult:
         """Index an internal upload ID into a collection excluded from policy search."""
-        pdf_path = document_repository.resolve_upload(document_id)
+        pdf_path = pdf_storage.resolve_upload(document_id)
         return self._index_pdf_file(
             str(UUID(document_id)),
             pdf_path,
@@ -108,7 +108,7 @@ class PdfIndexingService:
             raise ValueError("Uploaded document metadata is required.")
         owner_id = metadata["owner_id"]
         chat_id = metadata["chat_id"]
-        state = user_repository.find_document_description_state(document_id, owner_id, chat_id)
+        state = upload_repository.find_document_description_state(document_id, owner_id, chat_id)
         if state is None:
             raise DocumentError("Uploaded document ownership does not match the indexing job.")
         status, existing_description = state
@@ -119,11 +119,11 @@ class PdfIndexingService:
                 text_pages, owner_id=owner_id, chat_id=chat_id, document_id=document_id
             )
         except Exception:
-            user_repository.save_document_description(
+            upload_repository.save_document_description(
                 document_id, owner_id, chat_id, None, "failed"
             )
             return
-        user_repository.save_document_description(
+        upload_repository.save_document_description(
             document_id, owner_id, chat_id, description, "ready"
         )
 

@@ -9,7 +9,7 @@ from company_rag.core.config import Settings
 from company_rag.core.logger import invoke_model
 from company_rag.llm.document_description_prompt import document_description_prompt
 from company_rag.llm.provider import build_model
-from company_rag.repositories import user_repository
+from company_rag.repositories import upload_repository
 from company_rag.schemas.document_description import DocumentDescription
 
 MAX_SAMPLE_CHARS = 6000
@@ -114,5 +114,5 @@ def load_chat_description_context(
     """Load bounded, ready topic hints scoped to the authenticated owner and chat."""
     if max_chars <= 0:
         return ""
-    descriptions = user_repository.list_ready_document_descriptions(db, chat_id, owner_id)
+    descriptions = upload_repository.list_ready_document_descriptions(db, chat_id, owner_id)
     return build_description_context(descriptions, max_chars=max_chars)

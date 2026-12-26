@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, HTTPException
 
-from company_rag.controllers.auth import CurrentUser, Db
+from company_rag.controllers.dependencies import CurrentUser, Db
 from company_rag.schemas.job import JobStatusResponse
 from company_rag.services.job_status_service import (
     JobNotFoundError,

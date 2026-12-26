@@ -4,29 +4,34 @@ import argparse
 import asyncio
 import json
 import sys
-from pathlib import Path
 
 from pydantic import ValidationError
 
+from company_rag.commands.retrieval_evaluation import (
+    compare_hyde,
+    compare_rag,
+    compare_rewrite,
+    compare_step_back,
+    compare_subquestions,
+    record_baseline,
+)
 from company_rag.core.authorization import AuthorizationError
 from company_rag.core.config import Settings
-from company_rag.core.database import session_factory
 from company_rag.core.logger import invoke_model
 from company_rag.guardrails.input import validate_question
 from company_rag.guardrails.output import CitationValidationError
 from company_rag.guardrails.scope import GuardrailError
 from company_rag.llm import prompts, tool_answer, tool_execution, tool_preview
 from company_rag.llm.provider import build_model
-from company_rag.repositories.document_repository import DocumentError, list_policy_ids
-from company_rag.repositories.vector_repository import COLLECTION_NAME
+from company_rag.repositories.pdf_storage import DocumentError, list_policy_ids
+from company_rag.repositories.vector_repository import COLLECTION_NAME, IndexCompatibilityError
 from company_rag.services import (
     leave_service,
     policy_service,
     queue_service,
-    retrieval_baseline_service,
     retrieval_service,
 )
-from company_rag.services.pdf_indexing_service import EmptyDocumentError, open_pdf_indexer
+from company_rag.services.documents.indexing import EmptyDocumentError, open_pdf_indexer
 
 
 def smoke() -> int:
@@ -148,80 +153,19 @@ def leave_command(args: argparse.Namespace) -> None:
             print(f"Source: {answer.source}")
 
 
-def record_baseline(chat_id: str, questions_file: str) -> int:
-    """Print a JSON baseline for an uploaded-document chat and question set."""
-    try:
-        questions = retrieval_baseline_service.load_baseline_questions(Path(questions_file))
-        with session_factory()() as db:
-            baseline = retrieval_baseline_service.record_chat_retrieval_baseline(
-                db, chat_id, questions
-            )
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-    print(baseline.model_dump_json(indent=2))
-    return 0
-
-
-def compare_rewrite(chat_id: str, questions_file: str) -> int:
-    """Print a JSON comparison of original vs. rewritten retrieval for one chat."""
-    try:
-        questions = retrieval_baseline_service.load_baseline_questions(Path(questions_file))
-        with session_factory()() as db:
-            comparison = retrieval_baseline_service.compare_chat_query_rewrite(
-                db, chat_id, questions
-            )
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-    print(comparison.model_dump_json(indent=2))
-    return 0
-
-
-def compare_step_back(chat_id: str, questions_file: str) -> int:
-    """Print a JSON comparison of original vs. step-back retrieval for one chat."""
-    try:
-        questions = retrieval_baseline_service.load_baseline_questions(Path(questions_file))
-        with session_factory()() as db:
-            comparison = retrieval_baseline_service.compare_chat_step_back(db, chat_id, questions)
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-    print(comparison.model_dump_json(indent=2))
-    return 0
-
-
-def compare_subquestions(chat_id: str, questions_file: str) -> int:
-    """Print a JSON comparison of original vs. subquestions retrieval for one chat."""
-    try:
-        questions = retrieval_baseline_service.load_baseline_questions(Path(questions_file))
-        with session_factory()() as db:
-            comparison = retrieval_baseline_service.compare_chat_subquestions(
-                db, chat_id, questions
-            )
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-    print(comparison.model_dump_json(indent=2))
-    return 0
-
-
-def compare_hyde(chat_id: str, questions_file: str) -> int:
-    """Print a JSON comparison of original vs. HyDE retrieval for one chat."""
-    try:
-        questions = retrieval_baseline_service.load_baseline_questions(Path(questions_file))
-        with session_factory()() as db:
-            comparison = retrieval_baseline_service.compare_chat_hyde(db, chat_id, questions)
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-    print(comparison.model_dump_json(indent=2))
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    comparison = commands.add_parser("compare-rag", help="Compare direct and advanced answers")
+    comparison.add_argument("--chat-id", required=True)
+    comparison.add_argument("--questions-file", required=True)
+    comparison.add_argument("--expected-sources-file", required=True)
+    adopt = commands.add_parser("adopt-index", help="Record a verified legacy embedding identity")
+    adopt.add_argument(
+        "--collection", choices=["company_policies", "uploaded_documents"], required=True
+    )
+    adopt.add_argument("--model", required=True)
+    adopt.add_argument("--dimensions", type=int, required=True)
     commands.add_parser("smoke", help="Make one live model connectivity check")
     commands.add_parser("queue-check", help="Verify Redis/BullMQ with a temporary diagnostic job")
     commands.add_parser("worker", help="Listen for uploaded PDF jobs and index them in Qdrant")
@@ -289,6 +233,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "smoke":
         return smoke()
     try:
+        if args.command == "adopt-index":
+            from company_rag.repositories.vector_repository import adopt_collection, connection
+
+            with connection() as client:
+                adopt_collection(client, args.collection, args.model, args.dimensions)
+            print("Embedding identity recorded.")
+            return 0
         if args.command == "queue-check":
             print(asyncio.run(queue_service.check_queue()))
         elif args.command == "worker":
@@ -305,6 +256,8 @@ def main(argv: list[str] | None = None) -> int:
             return compare_step_back(args.chat_id, args.questions_file)
         elif args.command == "compare-subquestions":
             return compare_subquestions(args.chat_id, args.questions_file)
+        elif args.command == "compare-rag":
+            return compare_rag(args.chat_id, args.questions_file, args.expected_sources_file)
         elif args.command == "compare-hyde":
             return compare_hyde(args.chat_id, args.questions_file)
         elif args.command in {"ask", "prompt", "retrieve"}:
@@ -316,6 +269,9 @@ def main(argv: list[str] | None = None) -> int:
             "Invalid question, user context or settings. Check input and limits.", file=sys.stderr
         )
         return 2
+    except IndexCompatibilityError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     except DocumentError as exc:
         print(f"Indexing failed: {exc}", file=sys.stderr)
         return 1
@@ -348,6 +304,7 @@ def main(argv: list[str] | None = None) -> int:
             "compare-step-back",
             "compare-subquestions",
             "compare-hyde",
+            "compare-rag",
         }:
             message = "Document retrieval failed. Check PostgreSQL, Qdrant and embedding settings."
         else:

@@ -7,26 +7,94 @@ from uuid import NAMESPACE_URL, uuid5
 from langchain_core.documents import Document
 from qdrant_client import QdrantClient, models
 
+from company_rag.core.config import EmbeddingSettings, VectorSettings
+
 COLLECTION_NAME = "company_policies"
 UPLOAD_COLLECTION_NAME = "uploaded_documents"
 
 
 @contextmanager
 def connection() -> Iterator[QdrantClient]:
-    client = QdrantClient(url="http://localhost:6333")
+    client = QdrantClient(url=VectorSettings().qdrant_url)
     try:
         yield client
     finally:
         client.close()
 
 
+class IndexCompatibilityError(ValueError):
+    """The configured embedding model cannot safely use this collection."""
+
+
+def embedding_identity() -> dict[str, str | int]:
+    settings = EmbeddingSettings()
+    return {
+        "model": settings.embedding_model,
+        "dimensions": settings.embedding_dimensions,
+        "normalize": True,
+    }
+
+
+def validate_collection(client: QdrantClient, collection_name: str) -> None:
+    """Check vector shape and recorded model identity before reading or writing."""
+    expected = embedding_identity()
+    config = client.get_collection(collection_name).config
+    vectors = config.params.vectors
+    if (
+        not isinstance(vectors, models.VectorParams)
+        or vectors.size != expected["dimensions"]
+        or vectors.distance != models.Distance.COSINE
+    ):
+        raise IndexCompatibilityError(
+            "Collection vector configuration differs from embedding settings."
+        )
+    identity = (config.metadata or {}).get("company_rag_embedding")
+    if identity is None:
+        raise IndexCompatibilityError(
+            "Collection has no embedding identity. Verify its original model, then run "
+            "company-rag adopt-index with --model and --dimensions matching that model."
+        )
+    if identity != expected:
+        raise IndexCompatibilityError("Collection embedding model differs from embedding settings.")
+
+
+def adopt_collection(
+    client: QdrantClient, collection_name: str, model: str, dimensions: int
+) -> None:
+    """Record an operator-confirmed identity for a legacy collection without changing points."""
+    expected = embedding_identity()
+    if model != expected["model"] or dimensions != expected["dimensions"]:
+        raise IndexCompatibilityError(
+            "Confirmed model and dimensions must match embedding settings."
+        )
+    config = client.get_collection(collection_name).config
+    vectors = config.params.vectors
+    if (
+        not isinstance(vectors, models.VectorParams)
+        or vectors.size != dimensions
+        or vectors.distance != models.Distance.COSINE
+    ):
+        raise IndexCompatibilityError("Legacy collection vector configuration does not match.")
+    existing = (config.metadata or {}).get("company_rag_embedding")
+    if existing is not None and existing != expected:
+        raise IndexCompatibilityError("Collection already records another embedding identity.")
+    client.update_collection(collection_name, metadata={"company_rag_embedding": expected})
+    validate_collection(client, collection_name)
+
+
 def ensure_collection(client: QdrantClient, collection_name: str = COLLECTION_NAME) -> bool:
     if client.collection_exists(collection_name):
+        validate_collection(client, collection_name)
         return False
+    identity = embedding_identity()
     client.create_collection(
         collection_name=collection_name,
-        vectors_config=models.VectorParams(size=384, distance=models.Distance.COSINE),
+        vectors_config=models.VectorParams(
+            size=identity["dimensions"], distance=models.Distance.COSINE
+        ),
+        metadata={"company_rag_embedding": identity},
     )
+    validate_collection(client, collection_name)
     return True
 
 
@@ -39,6 +107,10 @@ def upsert_chunks(
     collection_name: str = COLLECTION_NAME,
     metadata: dict[str, str] | None = None,
 ) -> None:
+    validate_collection(client, collection_name)
+    dimensions = EmbeddingSettings().embedding_dimensions
+    if any(len(vector) != dimensions for vector in vectors):
+        raise IndexCompatibilityError("Embedding output dimensions differ from configuration.")
     points = []
     for index, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True)):
         page = chunk.metadata["page"]
@@ -65,6 +137,9 @@ def count_points(client: QdrantClient) -> int:
 
 def search(query: list[float]) -> list[models.ScoredPoint]:
     with connection() as client:
+        validate_collection(client, COLLECTION_NAME)
+        if len(query) != EmbeddingSettings().embedding_dimensions:
+            raise IndexCompatibilityError("Query dimensions differ from embedding settings.")
         return client.query_points(
             collection_name=COLLECTION_NAME, query=query, limit=3, with_payload=True
         ).points
@@ -105,6 +180,9 @@ def search_chat_documents_batch(
     with connection() as client:
         if not client.collection_exists(UPLOAD_COLLECTION_NAME):
             return [[] for _ in queries]
+        validate_collection(client, UPLOAD_COLLECTION_NAME)
+        if any(len(query) != EmbeddingSettings().embedding_dimensions for query in queries):
+            raise IndexCompatibilityError("Query dimensions differ from embedding settings.")
         return [
             client.query_points(
                 collection_name=UPLOAD_COLLECTION_NAME,

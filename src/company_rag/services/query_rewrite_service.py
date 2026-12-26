@@ -6,7 +6,7 @@ from company_rag.guardrails.input import validate_question
 from company_rag.llm.provider import build_model
 from company_rag.llm.query_rewrite_prompt import query_rewrite_prompt
 from company_rag.schemas.query_rewrite import QueryRewrite
-from company_rag.services.document_description_service import MAX_DESCRIPTION_CONTEXT_CHARS
+from company_rag.services.documents.description import MAX_DESCRIPTION_CONTEXT_CHARS
 
 
 def rewrite_query(
