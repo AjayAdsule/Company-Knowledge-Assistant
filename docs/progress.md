@@ -2,6 +2,104 @@
 
 This is the single current status page. [Project setup](../README.md) · [Upload flow](upload.md) · [Architecture](architecture.md) · [Detailed task plan](../task.md) · [Past session notes](reference/progress-history.md)
 
+## Codebase improvement work
+
+Slice 1 of `codebase-improvement-plan.md` is implemented. Account, chat, and
+upload persistence now live in separate repositories. PDF filesystem operations
+moved to `pdf_storage.py`. API, CLI, worker service callers, existing test mock
+targets, and the PDF inspection script use the new modules. Function bodies,
+queries, transaction boundaries, and storage paths were preserved.
+
+Verification completed with 424 offline tests passing and repository-wide Ruff
+lint passing. The full format check reports only the known paused
+`scripts/learning/tool_calling_exercise.py` failure. An initial lint run found
+long lines introduced by renamed imports/mock targets, corrected by formatting.
+The first sandboxed uv invocation could not access its cache, so verification
+ran with approved cache access. Live services were not exercised.
+
+Slice 2 is implemented. A one-query budget returns the original before loading
+hints or calling expansion models. Larger budgets select at most
+max_variants minus one enabled strategies, in rewrite, step-back, subquestions,
+HyDE order. Selected calls remain concurrent. Queries are deduplicated and
+truncated to the budget, including multi-query subquestion output. Failed calls
+and invalid outputs fall back to the original. Multi-search now includes
+strategy_outcomes so deduplication preserves failure visibility.
+
+Verification for slice 2 completed with 432 offline tests passing, including
+eight new budget/invalid-output cases. Existing failure coverage now asserts
+outcome visibility and a single embedding of the original. Repository-wide
+Ruff lint and git diff whitespace checks pass. The full formatting check still
+reports only the known paused weather exercise. Live provider behavior was
+not exercised. No commits were created.
+
+Slices 3–6 now have their code and documentation implemented. Slice 6's live
+advanced answer-quality acceptance remains blocked on explicit approval.
+
+- Slice 3 moved document workflows into services/documents/, split retrieval
+  into variants, chat_search, fusion, and chat_answer modules, extracted shared
+  HTTP dependencies, and moved CLI comparison handlers into commands/.
+  All callers and test mock targets use the new locations.
+- Slice 4 added QDRANT_URL and EMBEDDING_DIMENSIONS, collection model metadata,
+  validation on read/write, a non-destructive adopt-index command, and shared
+  local embedding instances with construction and inference locks.
+- Slice 5 centralized upload size validation, added typed error reasons, scoped
+  upload/retry database sessions to their worker thread, and added a direct
+  retrieval request schema. Existing recovery and cleanup behavior is covered.
+- Slice 6 moved evaluation question files under evals/questions/, added portable
+  expected-document labels, added compare-rag with owned/indexed expected-source
+  validation and content-free metrics, and added three Bruno requests. Current
+  architecture, upload, embedding, retrieval, and CLI documentation is updated.
+- A final budget check reserves one slot per scheduled strategy so multiple
+  subquestions cannot discard the output of a concurrently scheduled HyDE call.
+
+Local verification completed on 2026-12-26. uv sync succeeded. The final suite
+passed 450 tests. Repository-wide Ruff lint passed, all 134 Python files under
+src/ and tests/ passed formatting, and git diff --check passed. The full
+repository format check still flags only the pre-existing paused weather
+exercise. New coverage includes index identity mismatch and legacy adoption,
+concurrent embedding reuse, upload limits, direct request validation, and
+evaluation ownership, missing-index, answer-failure, and privacy checks.
+
+Intermediate refactor checks found stale mock locations, duplicated import
+aliases, a test variable collision, and use of an unsupported Qdrant context
+manager in a new test. These were corrected and the complete suite rerun.
+
+Live local evidence:
+- PostgreSQL, Redis, and Qdrant are running. Qdrant is version 1.20.3.
+- All 33 company_policies vectors and 302 uploaded_documents vectors were
+  regenerated locally from stored chunk text using the configured cached model.
+  Maximum component differences were 1.04e-7 and 1.16e-7 respectively. Matching
+  embedding identity metadata was then recorded. Existing points were preserved.
+  Other collections were untouched.
+- Before caching, model construction took 3623.7 ms initially and 25.1 ms on
+  repetition. A subsequent cached run took 1981.0 ms initially and 1.01 ms on
+  repetition. These are separate runs, not a controlled cold-start comparison.
+  Eight concurrent requests shared one model and produced identical 384-element
+  vectors for identical synthetic text.
+- The previously used evaluation chat contains two owned, described documents.
+  Local PDF checks identified one résumé and one employment letter.
+- Direct retrieval through the real FastAPI route with an overridden identity
+  dependency and live PostgreSQL/Qdrant returned HTTP 200 for Q01–Q06. This check
+  exercised retrieval, while authentication remains covered by offline tests.
+  Hit counts / expected-document hit counts were Q01 1/0, Q02 4/4, Q03 2/0,
+  Q04 0/0, Q05 6/6, and Q06 8/8. These figures measure document selection.
+
+Remaining acceptance:
+Automatic approval review rejected the advanced live comparison because it
+would send private document evidence and generated answers to an unverified
+model destination without specific authorization. The configured provider is
+Qwen, model qwen3.8-omni-flash, host ap-southeast-1.maas.qwencloudapi.com.
+Request explicit approval for that payload and destination before retrying.
+Local checks proceeded without chat-model calls.
+
+After approval, run compare-rag on the same six questions and owned documents,
+review answer support against real evidence, and record latency, ledger usage,
+citation validity, failures, and expected-source selection. The command reports
+citation-reference validity separately from factual support. Keep advanced
+strategies opt-in. Keep codebase-improvement-plan.md until this remaining check
+is complete, then delete it as requested and remove dangling references.
+No Git commit or push has been performed.
+
 ## Where we are
 
 Local startup now uses `./start` to start Compose services, apply migrations,
@@ -15,7 +113,7 @@ check `GET /jobs/{job_id}`. The user reports that the local upload/worker/status
 flow works. This report does not include job IDs, worker failure evidence, or a
 Qdrant retrieval result.
 
-**Latest check:** 424 offline tests passed (including 4 Step 11 tests in
+**Earlier milestone check:** 424 offline tests passed (including 4 Step 11 tests in
 `tests/test_multi_search.py`, 4 Step 12 tests in `tests/test_rrf.py`, and 3
 Step 13 tests in `tests/test_chat_rrf_answer.py`); repository-wide Ruff lint
 and formatting checks for all changed Python files passed (161 files
@@ -110,12 +208,12 @@ also recommended by the installed Gemini SDK). `step_back_service.py` is now
 switched to `method="json_schema"`; the user confirmed live `compare-step-back`
 now works (specific output was not pasted). **B4 (Step 9: subquestions)** is
 implemented (opt-in, `method="json_schema"` + bounded `topic_hints`) with
-`company-rag compare-subquestions`. A first live run on `questions.json`
+`company-rag compare-subquestions`. A first live run on `evals/questions/questions.json`
 succeeded on 5/6 items (`Q04` fell back), returning 1 subquestion per item
 because all 6 questions are single-part (`Q05` score `0.501` -> `0.528`; `Q06`
 ranked page 1 chunk first). After adding bounded PostgreSQL `topic_hints`
 (with anti-leak guardrails and rollback fallback) and
-`questions_subquestions.json` (`SQ01`–`SQ04`), the user confirmed live
+`evals/questions/questions_subquestions.json` (`SQ01`–`SQ04`), the user confirmed live
 multi-part `compare-subquestions` works (specific JSON not pasted). **B5 (Step
 10: HyDE)** is implemented (opt-in, `method="json_schema"` + bounded
 `topic_hints`) with `company-rag compare-hyde`. A live `compare-hyde` run on
@@ -147,7 +245,7 @@ integration)** are now implemented in code (opt-in, preserving default
   The user confirmed live `/multi-search` on chat `852be93d-8545-4285-9ba4-76e14250daeb`
   returned all 5 labeled lists (`rewrite` surfaced resume `Fyntune Solutions Pvt. Ltd.`
   while the other 4 surfaced `MindCraft Software Pvt. Ltd.`).
-- **Step 12 (RRF):** `services/rrf_service.py` adds `fuse_search_results` using
+- **Step 12 (RRF):** `services/retrieval/fusion.py` adds `fuse_search_results` using
   1-based `1 / (rrf_k + rank)` fusion, deduplication, deterministic tie-breaking,
   and `limit`; `uploaded_document_retrieval_service.py` adds
   `retrieve_chat_documents_rrf`; `controllers/retrieval.py` exposes opt-in
@@ -186,7 +284,7 @@ The user confirmed that a new resume appears with its original filename; two
 older uploads show `upload.pdf` because those names were never persisted.
 Bruno requests and a local environment template are available under
 `bruno/company-rag`; the environment values and uploaded file path need local
-setup. A resume question file is at `questions.json`.
+setup. A resume question file is at `evals/questions/questions.json`.
 
 When the user asks “what is next,” explain the next small slice and wait for
 an implementation request. Write tests and run checks when requested. Commit

@@ -15,8 +15,8 @@ For a protected request: verify signature, expiry, issuer, audience and access-t
 purpose → load active account by subject → check document owner before file access.
 
 Controllers: `controllers/auth.py` and `controllers/upload_document.py`.
-Workflows: `services/auth_service.py` and `services/document_service.py`.
-Persistence: `repositories/user_repository.py`, `models/database.py` and
+Workflows: `services/auth_service.py` and `services/documents/upload.py`.
+Persistence: `repositories/account_repository.py`, `models/database.py` and
 `core/database.py`. Public contracts live in `schemas/auth.py`.
 Alembic migrations own schema changes; starting the API does not create tables.
 

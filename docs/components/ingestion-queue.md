@@ -83,16 +83,16 @@ Paths below are relative to `src/company_rag/`.
 | File and function | Logic to follow |
 | --- | --- |
 | `controllers/upload_document.py` → `upload_document()` | Receives the file, calls the upload service, and returns an HTTP response |
-| `services/document_service.py` → `upload_and_enqueue_pdf()` | Saves the PDF and owner first, then asks the queue service to submit its ID |
-| `repositories/document_repository.py` → `save_upload()` | Generates the document ID and writes the PDF to its server-controlled path |
-| `repositories/user_repository.py` → `record_upload()` | Saves the document-to-owner relationship in PostgreSQL |
+| `services/documents/upload.py` → `upload_and_enqueue_pdf()` | Saves the PDF and owner first, then asks the queue service to submit its ID |
+| `repositories/pdf_storage.py` → `save_upload()` | Generates the document ID and writes the PDF to its server-controlled path |
+| `repositories/upload_repository.py` → `record_upload()` | Saves the document-to-owner relationship in PostgreSQL |
 | `services/queue_service.py` → `enqueue_document()` | Builds the stable job ID, submits the payload, and checks the returned ID |
 | `integrations/ingestion_queue.py` → `open_queue()` | Opens a BullMQ connection and closes it when the operation ends |
 | `workers/indexing_worker.py` → `process_document()` | Validates the job, calls indexing, and reports a safe failure if processing raises an error |
-| `services/pdf_indexing_service.py` → `index_uploaded_pdf()` | Finds the stored PDF and runs loading, chunking, embedding and vector storage |
+| `services/documents/indexing.py` → `index_uploaded_pdf()` | Finds the stored PDF and runs loading, chunking, embedding and vector storage |
 | `services/job_status_service.py` → `get_job_status()` | Checks ownership and converts BullMQ's state into the public API status |
 | `repositories/job_repository.py` → `find_job_state()` | Looks up the job in Redis; returns its payload and state, or `None` if absent |
-| `services/document_service.py` → `retry_document_enqueue()` | Checks an owned upload's existing job before recovering submission |
+| `services/documents/upload.py` → `retry_document_enqueue()` | Checks an owned upload's existing job before recovering submission |
 
 For example, `find_job_state()` takes a job ID, opens the queue, and waits for
 BullMQ's lookup within the configured timeout. If there is no job, it returns

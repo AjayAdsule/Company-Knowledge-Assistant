@@ -81,7 +81,7 @@ upload validation endpoint or OCR pipeline.
 
 **File:** [cli.py](../../src/company_rag/cli.py).
 
-The CLI calls [the ingestion service](../../src/company_rag/services/pdf_indexing_service.py).
+The CLI calls [the ingestion service](../../src/company_rag/services/documents/indexing.py).
 The repository resolves each policy ID under data/policies/. Use
 `uv run company-rag index --document policies/leave_policy.pdf` to process
 one file. The service loads the embedding model once, then the vector repository

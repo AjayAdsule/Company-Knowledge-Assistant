@@ -2,8 +2,8 @@
 
 A Python application for company policy questions, protected fictional employee
 tools, and PDF uploads. Policy answers use citations from Qdrant. Uploaded PDFs
-are saved through FastAPI and indexed by a separate BullMQ worker. Retrieval
-from uploaded PDFs is the next planned feature.
+are saved through FastAPI and indexed by a separate BullMQ worker. Owned chats support direct retrieval, optional query expansion, RRF fusion, and
+citation-validated answers.
 
 **Start here:** [PDF upload flow](docs/upload.md) · [Current progress](docs/progress.md) · [Architecture](docs/architecture.md) · [More guides](docs/README.md)
 

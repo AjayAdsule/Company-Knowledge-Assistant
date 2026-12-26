@@ -14,11 +14,11 @@ and a future worker can use the same Python function without copying indexing lo
 
 ```mermaid
 flowchart TD
-    CLI["cli.py"] -->|no flag| List["document_repository.py · list_policy_ids"]
+    CLI["cli.py"] -->|no flag| List["pdf_storage.py · list_policy_ids"]
     List -->|each ID| Service["ingestion_service.py · IngestionService.ingest_document"]
     CLI -->|--document| Service
     Call["ingestion_service.py · ingest_document(id)"] --> Service
-    Service --> Path["document_repository.py · resolve_policy"]
+    Service --> Path["pdf_storage.py · resolve_policy"]
     Path --> Load["ingestion/pdf_loader.py · load_pdf"]
     Load --> Split["ingestion/chunking.py · split_chunks"]
     Split --> Embed["ingestion/embeddings.py · create_embeddings + embed_documents"]

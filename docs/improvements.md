@@ -144,7 +144,7 @@ and enforce `find_owned_chat()`. (The HTTP retrieval route already does this.)
 
 Known inconsistencies to clean up:
 - `README.md`: Shows an outdated `baseline` command without required arguments;
-  add `compare-rewrite --chat-id <chat-id> --questions-file questions.json`.
+  add `compare-rewrite --chat-id <chat-id> --questions-file evals/questions/questions.json`.
 - `docs/architecture.md`: Still describes query rewriting as planned.
 - `docs/progress.md`: Reconcile historical test counts under current status and
   retrieval authorization wording.

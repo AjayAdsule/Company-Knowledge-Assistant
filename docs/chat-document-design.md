@@ -81,7 +81,7 @@ single chat:
 Run the baseline command with that chat ID:
 
 ```bash
-uv run company-rag baseline --chat-id <chat_id> --questions-file questions.json
+uv run company-rag baseline --chat-id <chat_id> --questions-file evals/questions/questions.json
 ```
 
 The command searches only that chat's uploaded files and prints JSON containing

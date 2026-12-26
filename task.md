@@ -26,6 +26,10 @@ latency and outcome. Offline tests and Ruff pass. Apply migration 0005 before
 expecting persistent call logs; live provider usage capture remains to be
 observed.
 
+The user subsequently authorized completing all six codebase-improvement slices
+together, including full verification. That authorization applies to the cleanup
+plan. Progress and remaining acceptance checks are recorded in docs/progress.md.
+
 **Teach and implement one small step at a time:**
 
 Explain it → implement it → walk through the result → review with me
@@ -37,7 +41,7 @@ it fits. Write test cases and run verification when the user asks. Commit only
 when explicitly requested; keep acceptance unverified until checks actually pass.
 At each agreed documentation checkpoint, update docs/progress.md and any changed
 task requirements here. See progress.md for current status.
-Use services/pdf_indexing_service.py and its explicit index_policy_pdf and
+Use services/documents/indexing.py and its explicit index_policy_pdf and
 index_uploaded_pdf names when continuing.
 
 Read [AGENTS.md](AGENTS.md) and [progress](docs/progress.md) at session startup.
@@ -240,7 +244,7 @@ allowed?” and “What is the maximum?”
 Implemented in code (opt-in `retrieve_chat_documents_by_subquestions`,
 `method="json_schema"` with bounded `topic_hints`) with
 `company-rag compare-subquestions --chat-id <id> --questions-file <path>`.
-User confirmed live multi-part run works (`questions_subquestions.json`);
+User confirmed live multi-part run works (`evals/questions/questions_subquestions.json`);
 6 offline tests (`tests/test_subquestions.py`) and Ruff pass.
 
 **Check:** generate a bounded number of distinct questions, remove empty or
@@ -284,7 +288,7 @@ Merge the ranked lists by stable chunk ID. Chunks ranking well across several
 searches tend to rise in the final list. RRF adds `1 / (rrf_k + rank)` for each
 list containing a chunk, using one-based ranks.
 
-Implemented in code (`services/rrf_service.py` `fuse_search_results`,
+Implemented in code (`services/retrieval/fusion.py` `fuse_search_results`,
 `retrieve_chat_documents_rrf`, and opt-in `POST /documents/{chat_id}/rrf-search`).
 4 offline tests (`tests/test_rrf.py`) and Ruff pass; user reports live run
 works.
