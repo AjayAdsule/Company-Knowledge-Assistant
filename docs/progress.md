@@ -2,6 +2,73 @@
 
 This is the single current status page. [Project setup](../README.md) · [Upload flow](upload.md) · [Architecture](architecture.md) · [Detailed task plan](../task.md) · [Past session notes](reference/progress-history.md)
 
+## Latest implemented: Qwen3-Rerank default chunk ordering
+
+Direct `/retrieve` now reranks its retrieved chunks with `qwen3-rerank`, and
+`/answer` reranks the RRF-fused candidates before passing them to the existing
+answer model. The Qwen adapter reuses the existing DashScope key and configured
+regional Qwen host. It maps ranked result indices back to existing chunk objects,
+preserving source/page citation data and vector/RRF scores. Missing credentials,
+provider errors, and malformed responses fall back to the prior order. The
+answer model is unchanged. The opt-in `/multi-search` and `/rrf-search` inspection
+endpoints retain their raw ordering. The implementing agent did not make a live
+provider request or run tests/Ruff. The user reported a local direct
+retrieval result with the relevant skills chunk first and non-descending vector
+scores, consistent with reranking. The user's `/rrf-search` response showed the
+expected raw fused scores and strategy labels. The `/answer` path remains
+unverified live.
+
+## Planned next: Flow 3 — chat memory (PostgreSQL STM + Mem0 LTM)
+
+User confirmed we will use **Mem0 (`mem0ai`)** for long-term memory instead of
+custom fact extraction/eviction logic. Scope:
+- **PostgreSQL STM:** `messages` table (additive migration) for recent turns
+  per owned chat.
+- **Mem0 LTM:** dedicated Qdrant collection (e.g., `user_memories`) reusing
+  `QDRANT_URL`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, and configured
+  `AI_PROVIDER` credentials, scoped by `user_id=owner_id`.
+- Memories stay separate from PDF chunks and must never be cited as document
+  evidence.
+
+Detailed steps 14–17 are in [task.md](../task.md). **Step 14** is implemented
+in code: `mem0ai>=2.2.1` is added to `pyproject.toml` and installed in `.venv`
+(alongside `posthog==8.20.1` and `protobuf==6.33.6`, with no conflict against
+`qdrant-client==1.20.1`). Verified `mem0ai==2.2.1` signatures and providers:
+`Memory.add` takes keyword-only `user_id`/`run_id`, `Memory.search` and
+`Memory.get_all` require `filters={"user_id": owner_id}` and `top_k`, and both
+`langchain` and native `gemini`/`openai`/`huggingface`/`qdrant` providers are
+available. Importing `mem0` creates `MEM0_DIR` (defaults to `~/.mem0`), so
+Step 15 should set `MEM0_TELEMETRY=false` (and a safe `MEM0_DIR` when needed).
+`MemorySettings` (`memory_enabled=False`, `memory_collection_name="user_memories"`,
+`memory_history_window=10`, `memory_top_k=5`). **Step 15** is implemented in
+code: added `src/company_rag/schemas/memory_schema.py` (`MemoryItem`) and
+`src/company_rag/services/memory/ltm.py` (`build_mem0_config`, lazy thread-safe
+client init with `MEM0_TELEMETRY=false`, `reset_memory_client`, `add_memory`,
+`search_memories`, and `get_all_memories`), scoped by `user_id=owner_id` (and
+optional `run_id=chat_id`), reusing existing `QDRANT_URL`, `EMBEDDING_MODEL`,
+`EMBEDDING_DIMENSIONS`, and `AI_PROVIDER` credentials, with safe `[]` fallback.
+**Step 16** is implemented in code:
+added `Message` SQLAlchemy model in `src/company_rag/models/database.py`,
+additive Alembic migration `migrations/versions/0006_messages.py` (with role
+check constraint and `ix_messages_owner_chat_created` index), `ChatMessage`
+contract in `src/company_rag/schemas/memory_schema.py`, and
+`src/company_rag/repositories/message_repository.py` (`save_message` and
+`list_recent_messages`). **Step 17** is implemented in code: added
+`src/company_rag/services/memory/context.py` (`format_memory_context`,
+`load_memory_context`, `record_conversation_turn`), `answer_with_memory_prompt`
+in `src/company_rag/llm/prompts.py`, optional `memory_context` parameter on
+`generate_answer_from_chunks`, and opt-in wiring in
+`answer_chat_documents_with_rrf` behind `memory_settings.memory_enabled`
+(default `False`). Citation validation stays strictly bound to real PDF chunks.
+Migration `0006` must be applied before enabling memory. Added offline API
+tests in `tests/test_memory_api.py` covering disabled bypass, multi-turn STM +
+LTM prompt injection, invalid memory citation rejection (HTTP 422), safe
+fallback on STM/LTM failure, Mem0 `user_id` filter enforcement, and unowned
+chat rejection. Verified offline: `tests/test_memory_api.py` and
+`tests/test_chat_rrf_answer.py` passed (9/9), and Ruff lint and format checks
+passed for all Flow 3 files. Live multi-turn verification and commits remain
+pending.
+
 ## Codebase improvement work
 
 Slice 1 of `codebase-improvement-plan.md` is implemented. Account, chat, and
@@ -309,13 +376,15 @@ functions and their logic after coding.
 | B3: step-back question | Implemented (opt-in, `json_schema`), 7 offline tests pass, Ruff clean; user reports live run works |
 | B4: subquestions | Implemented (opt-in, `json_schema` + bounded `topic_hints`), 6 offline tests pass, Ruff clean; user reports live multi-part run works |
 | B5: HyDE | Implemented (opt-in, `json_schema` + bounded `topic_hints`), 6 offline tests pass, Ruff clean; live `compare-hyde` 6/6 succeeded |
-| B6–B7: multi-search, RRF, and answer integration | Implemented (opt-in `/multi-search`, `/rrf-search`, `/answer`), 11 offline tests pass, Ruff clean; user reports live routes work (JSON output for `/multi-search` recorded) |
+| B6–B7: multi-search, RRF, answer integration, and Qwen3-Rerank | Direct `/retrieve` and `/answer` now rerank by default; fallback preserves previous order; live provider behavior is unverified |
+| Codebase improvement plan (slices 1–6) | Committed (`2f3936d`–`24dcc3f`); 450 offline tests and Ruff pass; live `compare-rag` against Qwen pending approval |
+| Flow 3: chat memory (PostgreSQL STM + Mem0 LTM) | Planned (Steps 14–17 in `task.md`); not started yet |
 
 ## Other open work
 
 - Live ToolMessage answer check and broader policy evaluation.
 - Uploaded-document authorization in retrieval and retention/cleanup policy.
-- Google sign-in, employee SQL migration, reranking and judge retries are future
+- Google sign-in, employee SQL migration and judge retries are future
   work; see [task.md](../task.md) for the agreed implementation sequence.
 
 Historical verification and earlier decisions are in the [progress archive](reference/progress-history.md).

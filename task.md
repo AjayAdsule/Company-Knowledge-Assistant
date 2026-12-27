@@ -312,11 +312,89 @@ open.
 **Check:** verify the actual service/CLI answer path uses the selected strategy.
 Compare original and advanced retrieval on the same questions: evidence relevance,
 answer support, citations, latency and model usage/cost when available. Do not
-change the default strategy merely because the helper functions run.
+change the query-generation strategy merely because helper functions run.
+
+### Default chunk reranking with Qwen3-Rerank
+
+Use `qwen3-rerank` as the final ordering stage for direct document retrieval and
+chat answers. Keep the selected answer model unchanged. Reranking receives the
+user's question and only the already retrieved, owner/chat-scoped chunk text;
+it reorders those same chunks and preserves their IDs, source/page data, vector
+scores, and RRF metadata. Reuse the existing Qwen API key and regional host.
+If the service is unavailable or returns invalid positions, retain the prior
+vector/RRF order so retrieval remains available.
+
+The opt-in `multi-search` and `rrf-search` inspection endpoints continue to
+show their raw strategy/fusion ordering. The direct `/retrieve` endpoint and
+`/answer` endpoint use the reranker by default.
+
+**Check:** validate returned chunk indices and preserve real chunk citations.
+Do not send PDF text outside the configured Qwen provider. The answer model
+must remain unchanged.
 
 The GitHub repository defines advanced retrieval in `retrieveChunks()`, but its
 worker calls the basic `answerQuery()` instead. Our implementation must connect
 the advanced functions to the actual answer flow.
+
+## Flow 3: add chat memory (PostgreSQL STM + Mem0 LTM)
+
+Add conversation memory using **PostgreSQL** for short-term message history
+(STM) and **Mem0 (`mem0ai`)** backed by a dedicated **Qdrant** collection for
+long-term user memory (LTM). Do not hand-roll custom LTM extraction,
+deduplication, or eviction when Mem0 provides it. Never mix memories with
+uploaded PDF chunks or cite memories as document evidence.
+
+```text
+User message (owner_id, chat_id)
+          ↓
+Load recent chat messages from PostgreSQL (STM)
+Search user memories in Mem0 / Qdrant (LTM, scoped by user_id=owner_id)
+Search real document chunks in Qdrant (RAG)
+          ↓
+Generate and validate answer (cite PDF chunks only)
+          ↓
+Save turn to PostgreSQL + store durable facts via Mem0
+```
+
+### Step 14: check `mem0ai` compatibility and add memory settings
+
+Verify `mem0ai` compatibility with Python 3.12 and the installed
+`qdrant-client`, `langchain-*`, and embedding packages before adding it.
+Add `MemorySettings` to `core/config.py` (collection name, enabled flag,
+history window) reusing `QDRANT_URL`, `EMBEDDING_MODEL`,
+`EMBEDDING_DIMENSIONS`, and configured `AI_PROVIDER` credentials.
+
+**Check:** confirm resolved dependency versions, separate Qdrant collection
+name (e.g., `user_memories`), and no hardcoded keys or endpoints.
+
+### Step 15: wrap Mem0 in a thin memory service
+
+Create a dedicated memory service (e.g., `services/memory/`) wrapping
+`Memory.from_config` with `add_memory`, `search_memories`, and safe fallback
+on failure so a memory outage never breaks chat or retrieval.
+
+**Check:** scope every Mem0 call by `user_id=owner_id` (and optional `run_id=chat_id`),
+never log memory contents or prompts, and keep offline tests mocked.
+
+### Step 16: add PostgreSQL short-term memory (STM)
+
+Add a `messages` table (with an additive Alembic migration) and an
+owner/chat-scoped repository to save user/assistant turns and load the most
+recent `N` messages per chat.
+
+**Check:** enforce ownership on read/write, keep bounds on loaded history, and
+preserve existing database rows and migrations.
+
+### Step 17: integrate STM and Mem0 LTM into chat answers
+
+Connect STM and Mem0 LTM to the opt-in chat answer flow while keeping memories
+separate from cited PDF evidence. Optionally evaluate background `memory.add`
+(e.g., via worker) and Neo4j/episodic/prefetching enhancements only after the
+basic flow is verified.
+
+**Check:** verify that another user's memories or messages cannot enter a
+prompt, that PDF citations still reference only real retrieved chunks, and that
+answers still work when Mem0 is disabled or fails.
 
 ## Notes for the implementing agent
 
