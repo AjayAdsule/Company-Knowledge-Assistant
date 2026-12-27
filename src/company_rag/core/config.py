@@ -59,6 +59,39 @@ class RetrievalSettings(BaseSettings):
     minimum_chunk_score: float = Field(default=0.35, ge=0, le=1)
 
 
+class RerankerSettings(BaseSettings):
+    """Credentials and timeout for Qwen3 chunk reranking."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        str_strip_whitespace=True,
+        hide_input_in_errors=True,
+    )
+
+    dashscope_api_key: SecretStr | None = None
+    qwen_base_url: str | None = None
+    qwen_rerank_timeout_seconds: float = Field(default=30, gt=0, le=120)
+
+
+class MemorySettings(BaseSettings):
+    """Chat memory settings for PostgreSQL STM and Mem0 LTM."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        str_strip_whitespace=True,
+        hide_input_in_errors=True,
+    )
+
+    memory_enabled: bool = False
+    memory_collection_name: str = Field(default="user_memories", pattern=r"^[a-zA-Z0-9_-]+$")
+    memory_history_window: int = Field(default=10, ge=1, le=50)
+    memory_top_k: int = Field(default=5, ge=1, le=20)
+
+
 class Settings(BaseSettings):
     """Load environment variables over the local .env file."""
 

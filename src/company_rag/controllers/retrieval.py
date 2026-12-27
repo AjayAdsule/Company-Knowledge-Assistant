@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 
 from company_rag.controllers.dependencies import CurrentUser, Db
 from company_rag.repositories import pdf_storage
@@ -97,7 +97,11 @@ def rrf_search_documents_in_chat(
 
 @router.post("/{chat_id}/answer", response_model=ChatAnswerResponse)
 def answer_documents_in_chat(
-    chat_id: UUID, body: RRFSearchRequest, user: CurrentUser, db: Db
+    chat_id: UUID,
+    body: RRFSearchRequest,
+    user: CurrentUser,
+    db: Db,
+    background_tasks: BackgroundTasks,
 ) -> ChatAnswerResponse:
     """Run opt-in RRF retrieval and return a citation-validated structured answer."""
     try:
@@ -114,6 +118,7 @@ def answer_documents_in_chat(
             hits_per_search=body.hits_per_search,
             rrf_k=body.rrf_k,
             limit=body.limit,
+            schedule_ltm=background_tasks.add_task,
         )
     except pdf_storage.DocumentError:
         raise HTTPException(404, "Chat was not found.") from None

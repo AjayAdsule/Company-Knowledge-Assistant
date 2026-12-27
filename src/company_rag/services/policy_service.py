@@ -9,7 +9,7 @@ from company_rag.core.config import Settings
 from company_rag.core.logger import invoke_model, logger, safe_error_details
 from company_rag.guardrails.input import validate_question
 from company_rag.guardrails.output import build_citation_allowlist, validate_citations
-from company_rag.llm.prompts import answer_prompt, build_context
+from company_rag.llm.prompts import answer_prompt, answer_with_memory_prompt, build_context
 from company_rag.llm.provider import build_model
 from company_rag.schemas.answers import Answer
 from company_rag.services.retrieval_service import retrieve_chunks
@@ -32,6 +32,7 @@ def generate_answer_from_chunks(
     owner_id: str | None = None,
     chat_id: str | None = None,
     structured_output_method: Literal["function_calling", "json_schema"] = "function_calling",
+    memory_context: str | None = None,
 ) -> Answer:
     """Generate and citation-validate a structured Answer from already-retrieved chunks."""
     question = validate_question(question)
@@ -41,7 +42,13 @@ def generate_answer_from_chunks(
     # Reject malformed citation metadata before sending context to the answer model.
     build_citation_allowlist(chunks)
     context = build_context(chunks)
-    message = answer_prompt.invoke({"question": question, "context": context})
+    cleaned_memory = memory_context.strip() if isinstance(memory_context, str) else ""
+    if cleaned_memory:
+        message = answer_with_memory_prompt.invoke(
+            {"question": question, "memory_context": cleaned_memory, "context": context}
+        )
+    else:
+        message = answer_prompt.invoke({"question": question, "context": context})
 
     stage = "model setup"
     result = None

@@ -1,10 +1,17 @@
 """Retrieve stored chunks from an owned uploaded document, with optional query strategies."""
 
+from collections.abc import Callable
 from types import SimpleNamespace
 
+from company_rag.core.config import MemorySettings
 from company_rag.guardrails.input import validate_question
 from company_rag.schemas.retrieval import (
     ChatAnswerResponse,
+)
+from company_rag.services.memory import (
+    load_memory_context,
+    record_conversation_turn,
+    record_ltm_turn,
 )
 from company_rag.services.policy_service import generate_answer_from_chunks
 from company_rag.services.retrieval.chat_search import retrieve_chat_documents_rrf
@@ -24,9 +31,19 @@ def answer_chat_documents_with_rrf(
     hits_per_search: int = 10,
     rrf_k: int = 60,
     limit: int = 10,
+    memory_settings: MemorySettings | None = None,
+    schedule_ltm: Callable[..., None] | None = None,
 ) -> ChatAnswerResponse:
     """Retrieve RRF-fused chat chunks and generate a citation-validated structured answer."""
     cleaned_question = validate_question(question)
+    settings = memory_settings or MemorySettings()
+    memory_context = load_memory_context(
+        db,
+        owner_id=owner_id,
+        chat_id=chat_id,
+        query=cleaned_question,
+        memory_settings=settings,
+    )
     fused = retrieve_chat_documents_rrf(
         db,
         owner_id,
@@ -57,7 +74,26 @@ def answer_chat_documents_with_rrf(
         owner_id=owner_id,
         chat_id=fused.chat_id,
         structured_output_method="json_schema",
+        memory_context=memory_context,
     )
+    record_conversation_turn(
+        db,
+        owner_id=owner_id,
+        chat_id=fused.chat_id,
+        user_message=cleaned_question,
+        assistant_message=answer.answer,
+        memory_settings=settings,
+        include_ltm=schedule_ltm is None,
+    )
+    if schedule_ltm is not None and settings.memory_enabled:
+        schedule_ltm(
+            record_ltm_turn,
+            owner_id=owner_id,
+            chat_id=fused.chat_id,
+            user_message=cleaned_question,
+            assistant_message=answer.answer,
+            memory_settings=settings,
+        )
     return ChatAnswerResponse(
         chat_id=fused.chat_id,
         answer=answer.answer,
