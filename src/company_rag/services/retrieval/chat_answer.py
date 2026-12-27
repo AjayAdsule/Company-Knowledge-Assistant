@@ -33,6 +33,8 @@ def answer_chat_documents_with_rrf(
     limit: int = 10,
     memory_settings: MemorySettings | None = None,
     schedule_ltm: Callable[..., None] | None = None,
+    on_answer_preview: Callable[[str], None] | None = None,
+    on_validation: Callable[[], None] | None = None,
 ) -> ChatAnswerResponse:
     """Retrieve RRF-fused chat chunks and generate a citation-validated structured answer."""
     cleaned_question = validate_question(question)
@@ -75,7 +77,10 @@ def answer_chat_documents_with_rrf(
         chat_id=fused.chat_id,
         structured_output_method="json_schema",
         memory_context=memory_context,
+        **({"on_answer_preview": on_answer_preview} if on_answer_preview is not None else {}),
     )
+    if on_validation is not None:
+        on_validation()
     record_conversation_turn(
         db,
         owner_id=owner_id,
@@ -93,7 +98,6 @@ def answer_chat_documents_with_rrf(
             chat_id=fused.chat_id,
             user_message=cleaned_question,
             assistant_message=answer.answer,
-        citations=answer.citations,
             memory_settings=settings,
         )
     return ChatAnswerResponse(

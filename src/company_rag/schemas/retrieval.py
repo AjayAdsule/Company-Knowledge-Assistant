@@ -1,5 +1,7 @@
 """Direct retrieval response contracts."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from company_rag.schemas.answers import Citation
@@ -110,3 +112,15 @@ class ChatAnswerResponse(BaseModel):
     answer: str
     citations: list[Citation]
     chunks: list[FusedChunk]
+
+
+class AnswerStreamEvent(BaseModel):
+    """One newline-delimited JSON envelope; complete retains the REST contract."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["status", "preview", "complete", "error"]
+    message: str | None = None
+    text: str | None = None
+    result: ChatAnswerResponse | None = None
+    status: int | None = None

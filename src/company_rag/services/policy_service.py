@@ -1,8 +1,9 @@
 """Generate a structured policy answer and validate its citation references."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Literal
 
+from langchain_core.utils.json import parse_partial_json
 from pydantic import ValidationError
 
 from company_rag.core.config import Settings
@@ -33,6 +34,7 @@ def generate_answer_from_chunks(
     chat_id: str | None = None,
     structured_output_method: Literal["function_calling", "json_schema"] = "function_calling",
     memory_context: str | None = None,
+    on_answer_preview: Callable[[str], None] | None = None,
 ) -> Answer:
     """Generate and citation-validate a structured Answer from already-retrieved chunks."""
     question = validate_question(question)
@@ -55,7 +57,27 @@ def generate_answer_from_chunks(
     try:
         model = build_model(Settings())
         stage = "structured-output setup"
-        structured_model = model.with_structured_output(Answer, method=structured_output_method)
+        structured_model = model.with_structured_output(
+            Answer, method=structured_output_method,
+            **({"include_raw": True} if on_answer_preview is not None else {}),
+        )
+
+        def report_preview(partial: object) -> None:
+            """Extract only the answer field from accumulated provisional JSON."""
+            if not isinstance(partial, dict) or partial.get("raw") is None:
+                return
+            raw_text = partial["raw"].text
+            try:
+                preview = parse_partial_json(raw_text)
+            except (ValueError, TypeError):
+                return
+            if (
+                on_answer_preview is not None
+                and isinstance(preview, dict)
+                and isinstance(preview.get("answer"), str)
+            ):
+                on_answer_preview(preview["answer"])
+
         stage = "request or structured-output parsing"
         result = invoke_model(
             structured_model,
@@ -65,9 +87,16 @@ def generate_answer_from_chunks(
             prompt_name=prompt_name,
             user_id=owner_id,
             chat_id=chat_id,
+            **({"on_stream": report_preview} if on_answer_preview is not None else {}),
         )
         stage = "answer schema validation"
-        generated_answer = Answer.model_validate(result)
+        if on_answer_preview is not None:
+            # Require complete JSON, not a partial parser's repaired trailing object.
+            if not isinstance(result, dict) or result.get("parsing_error") is not None:
+                raise ValueError("Invalid structured stream")
+            generated_answer = Answer.model_validate_json(result["raw"].text)
+        else:
+            generated_answer = Answer.model_validate(result)
     except Exception as exc:
         # Do not expose raw provider errors, model output or request credentials.
         logger.error("Answer processing failed stage=%s error=(%s)", stage, safe_error_details(exc))

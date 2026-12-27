@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
@@ -163,6 +164,7 @@ def invoke_model(
     document_id: str | None = None,
     job_id: str | None = None,
     request_id: str | None = None,
+    on_stream: Callable[[Any], None] | None = None,
 ) -> Any:
     """Invoke once and best-effort persist safe call metadata in PostgreSQL."""
     configure_logging()
@@ -194,7 +196,12 @@ def invoke_model(
     logger.info("LLM invocation started operation=%s", operation)
     try:
         usage_capture = _UsageCapture()
-        if isinstance(model, Runnable):
+        if on_stream is not None:
+            result = None
+            for chunk in model.stream(messages, config={"callbacks": [usage_capture]}):
+                result = chunk if result is None else result + chunk
+                on_stream(result)
+        elif isinstance(model, Runnable):
             result = model.invoke(messages, config={"callbacks": [usage_capture]})
         else:
             result = model.invoke(messages)

@@ -3,9 +3,11 @@
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi.responses import StreamingResponse
 
 from company_rag.controllers.dependencies import CurrentUser, Db
 from company_rag.repositories import pdf_storage
+from company_rag.repositories.chat_repository import find_owned_chat
 from company_rag.repositories.vector_repository import IndexCompatibilityError
 from company_rag.schemas.retrieval import (
     ChatAnswerResponse,
@@ -17,6 +19,7 @@ from company_rag.schemas.retrieval import (
     RRFSearchRequest,
 )
 from company_rag.services.policy_service import AnswerGenerationError
+from company_rag.services.retrieval.answer_stream import stream_chat_answer
 from company_rag.services.retrieval.chat_answer import answer_chat_documents_with_rrf
 from company_rag.services.retrieval.chat_search import (
     retrieve_chat_documents,
@@ -128,3 +131,22 @@ def answer_documents_in_chat(
         raise HTTPException(422, "A valid question is required.") from None
     except AnswerGenerationError:
         raise HTTPException(503, "Answer generation is temporarily unavailable.") from None
+
+
+@router.post("/{chat_id}/answer/stream", response_class=StreamingResponse)
+def stream_answer_documents_in_chat(
+    chat_id: UUID,
+    body: RRFSearchRequest,
+    user: CurrentUser,
+    db: Db,
+    background_tasks: BackgroundTasks,
+) -> StreamingResponse:
+    """Authorize before opening a stream; generation owns its database lifetime."""
+    if find_owned_chat(db, str(chat_id), user.id) is None:
+        raise HTTPException(404, "Chat was not found.")
+    return StreamingResponse(
+        stream_chat_answer(user.id, str(chat_id), body, background_tasks.add_task),
+        background=background_tasks,
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
