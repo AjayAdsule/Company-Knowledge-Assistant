@@ -82,6 +82,7 @@ def answer_chat_documents_with_rrf(
         chat_id=fused.chat_id,
         user_message=cleaned_question,
         assistant_message=answer.answer,
+        citations=answer.citations,
         memory_settings=settings,
         include_ltm=schedule_ltm is None,
     )
@@ -92,6 +93,7 @@ def answer_chat_documents_with_rrf(
             chat_id=fused.chat_id,
             user_message=cleaned_question,
             assistant_message=answer.answer,
+        citations=answer.citations,
             memory_settings=settings,
         )
     return ChatAnswerResponse(

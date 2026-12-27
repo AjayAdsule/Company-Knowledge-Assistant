@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from company_rag.schemas.answers import Citation
+
 
 class MemoryItem(BaseModel):
     """Normalized memory entry returned by the long-term memory service."""
@@ -22,4 +24,5 @@ class ChatMessage(BaseModel):
     chat_id: str = Field(min_length=1)
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1)
+    citations: list[Citation] = Field(default_factory=list)
     created_at: datetime

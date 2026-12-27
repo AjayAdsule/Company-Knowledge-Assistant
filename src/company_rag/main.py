@@ -3,6 +3,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
@@ -13,6 +14,7 @@ from company_rag.controllers.health import router as health_router
 from company_rag.controllers.jobs import router as jobs_router
 from company_rag.controllers.retrieval import router as retrieval_router
 from company_rag.controllers.upload_document import router as upload_document_router
+from company_rag.core.config import FrontendSettings
 from company_rag.core.database import close_database
 
 
@@ -23,6 +25,14 @@ def create_app() -> FastAPI:
         close_database()
 
     app = FastAPI(title="Company Knowledge Assistant", lifespan=lifespan)
+    frontend_settings = FrontendSettings()
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[frontend_settings.frontend_origin, "http://localhost:5173"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
     app.include_router(health_router)
     app.include_router(chats_router)
     app.include_router(upload_document_router)

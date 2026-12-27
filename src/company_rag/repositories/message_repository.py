@@ -26,6 +26,7 @@ def save_message(
     chat_id: str,
     role: MessageRole,
     content: str,
+    citations: list[dict[str, object]] | None = None,
 ) -> Message:
     """Persist one user or assistant message inside an owned chat."""
     scoped_owner = _require_non_empty(owner_id, "owner_id")
@@ -42,6 +43,7 @@ def save_message(
         chat_id=scoped_chat,
         role=role,
         content=cleaned_content,
+        citations=citations,
     )
     db.add(message)
     db.commit()

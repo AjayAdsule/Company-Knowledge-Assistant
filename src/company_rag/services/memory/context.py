@@ -7,6 +7,7 @@ from typing import Any
 from company_rag.core.config import MemorySettings
 from company_rag.core.logger import safe_error_details
 from company_rag.repositories.message_repository import list_recent_messages, save_message
+from company_rag.schemas.answers import Citation
 from company_rag.schemas.memory_schema import MemoryItem
 from company_rag.services.memory.ltm import add_memory, search_memories
 
@@ -125,14 +126,12 @@ def record_conversation_turn(
     chat_id: str,
     user_message: str,
     assistant_message: str,
+    citations: Sequence[Citation] = (),
     memory_settings: MemorySettings | None = None,
     include_ltm: bool = True,
 ) -> None:
     """Persist a completed turn to PostgreSQL STM and optionally Mem0 LTM."""
     settings = memory_settings or MemorySettings()
-    if not settings.memory_enabled:
-        return
-
     try:
         save_message(db, owner_id=owner_id, chat_id=chat_id, role="user", content=user_message)
         save_message(
@@ -141,6 +140,7 @@ def record_conversation_turn(
             chat_id=chat_id,
             role="assistant",
             content=assistant_message,
+            citations=[citation.model_dump(mode="json") for citation in citations],
         )
     except Exception as exc:
         rollback = getattr(db, "rollback", None)
@@ -148,7 +148,7 @@ def record_conversation_turn(
             rollback()
         logger.warning("STM turn save failed safely (%s)", safe_error_details(exc))
 
-    if include_ltm:
+    if include_ltm and settings.memory_enabled:
         record_ltm_turn(
             owner_id=owner_id,
             chat_id=chat_id,

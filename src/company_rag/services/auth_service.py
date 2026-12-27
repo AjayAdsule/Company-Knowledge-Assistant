@@ -4,6 +4,9 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import jwt
+from google.auth.exceptions import GoogleAuthError
+from google.auth.transport.requests import Request
+from google.oauth2 import id_token
 from pwdlib import PasswordHash
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -25,6 +28,10 @@ class AccountExistsError(ValueError):
     pass
 
 
+class GoogleSignInUnavailableError(RuntimeError):
+    pass
+
+
 def register(db: Session, credentials: Credentials) -> Account:
     try:
         return account_repository.create_account(
@@ -41,11 +48,59 @@ def login(db: Session, credentials: Credentials, settings: AuthSettings) -> Toke
     valid = passwords.verify(credentials.password.get_secret_value(), stored_hash)
     if not account or not valid or not account.is_active or not account.password_hash:
         raise AuthenticationError("Invalid email or password.")
+    return _issue_access_token(account.id, settings)
+
+
+def google_login(db: Session, encoded_id_token: str, settings: AuthSettings) -> TokenResponse:
+    if not settings.google_oauth_client_id:
+        raise GoogleSignInUnavailableError("Google sign-in is not configured.")
+
+    try:
+        claims = id_token.verify_oauth2_token(
+            encoded_id_token,
+            Request(),
+            settings.google_oauth_client_id,
+        )
+    except (GoogleAuthError, ValueError):
+        raise AuthenticationError("Google sign-in could not be verified.") from None
+
+    subject = claims.get("sub")
+    email = claims.get("email")
+    if (
+        not isinstance(subject, str)
+        or not subject
+        or not isinstance(email, str)
+        or not email
+        or claims.get("email_verified") is not True
+    ):
+        raise AuthenticationError("Google sign-in could not be verified.")
+
+    account = account_repository.find_by_google_subject(db, subject)
+    if account is None:
+        normalized_email = email.strip().lower()
+        account = account_repository.find_by_email(db, normalized_email)
+        try:
+            if account is None:
+                account = account_repository.create_google_account(db, normalized_email, subject)
+            elif account.google_subject is None:
+                account = account_repository.link_google_subject(db, account, subject)
+            elif account.google_subject != subject:
+                raise AuthenticationError("Google sign-in could not be verified.")
+        except IntegrityError:
+            db.rollback()
+            raise AuthenticationError("Google sign-in could not be verified.") from None
+
+    if not account.is_active:
+        raise AuthenticationError("Google sign-in could not be verified.")
+    return _issue_access_token(account.id, settings)
+
+
+def _issue_access_token(account_id: str, settings: AuthSettings) -> TokenResponse:
     now = datetime.now(UTC)
     lifetime = settings.access_token_minutes * 60
     token = jwt.encode(
         {
-            "sub": account.id,
+            "sub": account_id,
             "iat": now,
             "exp": now + timedelta(seconds=lifetime),
             "iss": settings.jwt_issuer,

@@ -11,6 +11,12 @@ class CreateChatRequest(BaseModel):
     title: str = Field(default="New chat", min_length=1, max_length=200)
 
 
+class UpdateChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    title: str = Field(min_length=1, max_length=200)
+
+
 class ChatResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

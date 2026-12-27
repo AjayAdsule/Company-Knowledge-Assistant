@@ -13,6 +13,16 @@ def create_chat(db: Session, owner_id: str, title: str = "New chat") -> Chat:
     return chat
 
 
+def rename_owned_chat(db: Session, owner_id: str, chat_id: str, title: str) -> Chat | None:
+    chat = find_owned_chat(db, chat_id, owner_id)
+    if chat is None:
+        return None
+    chat.title = title.strip()
+    db.commit()
+    db.refresh(chat)
+    return chat
+
+
 def find_owned_chat(db: Session, chat_id: str, owner_id: str) -> Chat | None:
     return db.scalar(select(Chat).where(Chat.id == chat_id, Chat.owner_id == owner_id))
 

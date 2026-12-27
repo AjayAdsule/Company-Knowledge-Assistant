@@ -154,6 +154,7 @@ class AuthSettings(BaseSettings):
     access_token_minutes: int = Field(default=30, ge=1, le=60)
     jwt_issuer: str = "company-rag"
     jwt_audience: str = "company-rag-api"
+    google_oauth_client_id: str | None = None
 
     @field_validator("database_url")
     @classmethod
@@ -165,6 +166,14 @@ class AuthSettings(BaseSettings):
 
 def get_auth_settings() -> AuthSettings:
     return AuthSettings()
+
+
+class FrontendSettings(BaseSettings):
+    """Allowed browser origin for the local frontend API client."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    frontend_origin: str = "http://127.0.0.1:5173"
 
 
 class QueueSettings(BaseSettings):

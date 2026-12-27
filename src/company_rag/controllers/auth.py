@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 
 from company_rag.controllers.dependencies import CurrentUser, Db, Settings
 from company_rag.models.database import Account
-from company_rag.schemas.auth import Credentials, TokenResponse, UserResponse
+from company_rag.schemas.auth import Credentials, GoogleSignInRequest, TokenResponse, UserResponse
 from company_rag.services import auth_service
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -24,6 +24,16 @@ def login(credentials: Credentials, db: Db, settings: Settings) -> TokenResponse
         return auth_service.login(db, credentials, settings)
     except auth_service.AuthenticationError as exc:
         raise HTTPException(401, str(exc), headers={"WWW-Authenticate": "Bearer"}) from None
+
+
+@router.post("/google", response_model=TokenResponse)
+def google_login(request: GoogleSignInRequest, db: Db, settings: Settings) -> TokenResponse:
+    try:
+        return auth_service.google_login(db, request.id_token.get_secret_value(), settings)
+    except auth_service.GoogleSignInUnavailableError:
+        raise HTTPException(503, "Google sign-in is not configured.") from None
+    except auth_service.AuthenticationError:
+        raise HTTPException(401, "Google sign-in could not be verified.") from None
 
 
 @router.get("/me", response_model=UserResponse)
