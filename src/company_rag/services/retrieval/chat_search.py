@@ -18,6 +18,7 @@ from company_rag.schemas.retrieval import (
     StrategySearchResult,
 )
 from company_rag.services.retrieval.fusion import fuse_search_results
+from company_rag.services.retrieval.reranker import rerank_chunks
 from company_rag.services.retrieval.variants import (
     _collect_search_variants,
     _resolve_hyde_query,
@@ -87,6 +88,7 @@ def retrieve_chat_documents_with_query(
     else:
         search_query, used_fallback = cleaned_question, False
     chunks = _search_chat_chunks(owner_id, parsed_chat_id, document_ids, search_query)
+    chunks = rerank_chunks(cleaned_question, chunks)
     return (
         DocumentRetrievalResponse(chat_id=parsed_chat_id, chunks=chunks),
         search_query,
@@ -218,6 +220,7 @@ def retrieve_chat_documents_rrf(
     hits_per_search: int = 10,
     rrf_k: int = 60,
     limit: int = 10,
+    rerank: bool = False,
 ) -> FusedSearchResponse:
     """Run multi-search and merge its labeled lists into one ranked list via RRF."""
     multi_response = retrieve_chat_documents_multi_search(
@@ -233,6 +236,8 @@ def retrieve_chat_documents_rrf(
         hits_per_search=hits_per_search,
     )
     fused_chunks = fuse_search_results(multi_response.searches, rrf_k=rrf_k, limit=limit)
+    if rerank:
+        fused_chunks = rerank_chunks(validate_question(question), fused_chunks)
     return FusedSearchResponse(chat_id=multi_response.chat_id, rrf_k=rrf_k, chunks=fused_chunks)
 
 

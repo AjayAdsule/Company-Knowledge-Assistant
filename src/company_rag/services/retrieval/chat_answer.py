@@ -40,6 +40,7 @@ def answer_chat_documents_with_rrf(
         hits_per_search=hits_per_search,
         rrf_k=rrf_k,
         limit=limit,
+        rerank=True,
     )
     evidence_points = [
         SimpleNamespace(
