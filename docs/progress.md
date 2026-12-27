@@ -2,7 +2,128 @@
 
 This is the single current status page. [Project setup](../README.md) · [Upload flow](upload.md) · [Architecture](architecture.md) · [Detailed task plan](../task.md) · [Past session notes](reference/progress-history.md)
 
-## Latest implemented: Qwen3-Rerank default chunk ordering
+## Frontend work
+
+### Commit organization
+
+User requested separate commits. Reviewed changes are grouped by purpose:
+`a5cd401` adds backend authentication/notebook/history integration;
+`b4f1383` adds live streaming with final validation; `97e9cf6` adds the React
+frontend, TanStack Query and client routing. Frontend rules, setup, API contracts
+and this tracker are recorded in a separate documentation commit. No push.
+The two pre-existing local Bruno request edits remain uncommitted.
+
+Commit review corrected CORS to allow PATCH (required for notebook renaming),
+removed an accidentally added unused BackgroundTasks parameter from the RRF
+inspection route, and corrected the root README description. These changes
+preserve existing route payloads; no new functions were introduced. Staged
+whitespace checks passed. No additional tests/Ruff or live checks were run.
+The existing build/syntax results and open live acceptance below still apply.
+
+
+### Latest slice: live answer previews with final validation
+
+User approved showing provisional answer text while the model generates it,
+followed by final schema/citation validation. Replaced the previous post-validation
+chunk delivery with live provider streaming through the shared invoke_model
+telemetry boundary. The stream service uses an async generator and a bounded
+queue with a worker-owned DB session; preview callbacks extract only the answer
+field. Complete raw JSON must parse strictly and pass existing citation checks
+before history persistence or LTM scheduling. The JSON endpoint is unchanged.
+
+The frontend replaces provisional snapshots, labels them “Generating · not yet
+validated”, hides copy actions, and shows citations only with the final answer.
+Errors remove provisional text and restore the draft. Uncited output uses the
+existing insufficient-context fallback. Cancellation signals stop publication
+and are checked before persistence, but a racing validated write may finish.
+Synchronized frontend rules, API/architecture docs, READMEs and task requirements.
+The function walkthrough is in docs/frontend.md.
+
+Verification: frontend TypeScript/Vite production build passed (90 modules),
+changed Python modules passed AST parsing, and git diff --check passed. An initial
+build command from the repository root failed (no package.json); rerunning in
+frontend succeeded. Tests and Ruff were neither added nor run, per project rules.
+No live provider request or browser end-to-end verification was performed; live
+preview cadence, invalid-citation removal, persistence, cancellation and both
+configured provider paths remain open acceptance. No commit or push created.
+Next step: exercise those live flows with the updated backend and frontend.
+
+### Previous slice: queries, validated streaming and client routing
+
+Implemented TanStack Query v5 for notebook/source/message reads, create/rename/
+upload/answer mutations, and indexing polling. Cache keys include account/chat;
+logout and 401 clear caches. The new authenticated POST
+`/documents/{chat_id}/answer/stream` sends NDJSON status, validated answer pieces,
+and a complete `ChatAnswerResponse` including chunks. The existing JSON endpoint
+remains available. The service owns its database session and reuses existing
+answer validation and history persistence; optional LTM uses background tasks.
+This is validated answer delivery, not live provider-token streaming.
+
+React Router v7 owns `/` and `/notebooks/:chatId/{chat,sources,studio}`; an omitted
+tab defaults to Chat. Sign-in preserves deep links. Unknown routes and unavailable
+notebooks have explicit views. Route changes abort pending delivery and refresh
+history. Stop receiving cannot guarantee server-side generation cancellation.
+Production hosting requires an index.html fallback for frontend paths.
+
+Added frontend/AGENTS.md and docs/frontend.md (contracts, architecture, function
+walkthrough and hosting); synchronized root/frontend README, docs index,
+architecture and task requirements. Preserved all pre-existing uncommitted work.
+
+Verification: the pre-routing production build passed TypeScript and Vite.
+Backend AST parsing and git diff whitespace checks passed before routing. Initial
+npm installs failed with sandbox DNS errors; authorized retries installed the
+dependencies. One build invocation from the repository root failed because the
+package.json is under frontend; rerunning there succeeded. Tests and Ruff were
+not run or added, per project instructions. No commit or push was created.
+Final routing build passed TypeScript and Vite (90 modules). Backend AST parsing
+and git diff whitespace checks also passed after the routing changes. Live
+backend/frontend flows have not been exercised for this slice.
+
+Next acceptance: exercise live streamed success/error, disconnect and history
+reconciliation, auth expiry, indexing completion, deep-link refresh, back/forward
+and sign-out with requests in flight. History persistence remains best effort,
+and stream heartbeat/replay/idempotency and server cancellation are not provided.
+
+### Earlier frontend integration context
+
+Frontend is a separate React workstream for the employee knowledge workspace
+that presents the RAG system. The user expanded the request to a complete
+NotebookLM-inspired flow: account access, notebook home, Sources, Chat, and
+Studio. The specific notebook link requires access from a different Google
+account; the signed-in reference workspace was inspected using an empty
+notebook. The React app in `frontend/` now has login/sign-up, Google Identity
+button, a localStorage API session, notebook listing and creation, PDF upload
+with job polling, chat history and answer/citation UI, plus disabled Studio
+placeholders. Backend routes have been added for Google sign-in and message
+history, and chat answers now save messages even when Mem0 memory is disabled.
+The frontend production build passes after the desktop typography update. At
+wide viewports (1100px and above), headings, body copy, controls, notebook cards,
+and chat text now use larger sizes and roomier spacing. The Vite app is running
+at `http://127.0.0.1:5173/`; the existing API on port 8000 responds to `/health`,
+and its CORS preflight allows the frontend origin. Refreshing the app restored
+the notebook list. Starting `./start` found the API port already occupied, so it
+did not replace that existing process. Google sign-in, PDF upload, and chat
+answer flows have not been exercised end to end. Studio actions remain
+placeholders until generation routes exist. The specific shared NotebookLM link
+still requires access from its owner.
+
+The first live answer attempt exposed a backend `TypeError`: the answer flow
+passed citations to `record_conversation_turn`, but the function signature
+omitted that parameter. Added the citations parameter to the turn recorder so
+assistant citations can be saved to message history. The updated function
+signature imports successfully; the end-to-end answer request has not yet been
+retried. Mem0's missing spaCy/fastembed notices are optional feature notices and
+were not the cause of the 500.
+
+See the **Frontend** section in [task.md](../task.md) for scope and planned
+slices. Continue here when the user asks for frontend work.
+
+## Backend work
+
+The existing status and plan below track the Python RAG backend. Continue this
+section only when the user asks for backend/RAG work.
+
+### Latest implemented: Qwen3-Rerank default chunk ordering
 
 Direct `/retrieve` now reranks its retrieved chunks with `qwen3-rerank`, and
 `/answer` reranks the RRF-fused candidates before passing them to the existing
@@ -18,7 +139,20 @@ scores, consistent with reranking. The user's `/rrf-search` response showed the
 expected raw fused scores and strategy labels. The `/answer` path remains
 unverified live.
 
-## Planned next: Flow 3 — chat memory (PostgreSQL STM + Mem0 LTM)
+### Frontend authentication and chat integration (in progress)
+
+Added backend `/auth/google`, which verifies a Google ID token against the
+configured web client ID, requires a verified email, finds or creates/links an
+account, and returns the existing short-lived API JWT. Account persistence now
+has a unique nullable Google subject in additive migration `0007`. Added
+owner-scoped `GET /chats/{chat_id}/messages`, saved STM turns independently of
+whether Mem0 is enabled, and store answer citations in message history using
+additive migration `0008`. Configured FastAPI CORS for the local frontend
+origin. The public client ID supplied by the user is in ignored local `.env`
+files, not in tracked configuration. These routes and migrations have not yet
+been integration-verified.
+
+### Planned next: Flow 3 — chat memory (PostgreSQL STM + Mem0 LTM)
 
 User confirmed we will use **Mem0 (`mem0ai`)** for long-term memory instead of
 custom fact extraction/eviction logic. Scope:
@@ -69,7 +203,7 @@ chat rejection. Verified offline: `tests/test_memory_api.py` and
 passed for all Flow 3 files. Live multi-turn verification and commits remain
 pending.
 
-## Codebase improvement work
+### Codebase improvement work
 
 Slice 1 of `codebase-improvement-plan.md` is implemented. Account, chat, and
 upload persistence now live in separate repositories. PDF filesystem operations
@@ -167,7 +301,7 @@ strategies opt-in. Keep codebase-improvement-plan.md until this remaining check
 is complete, then delete it as requested and remove dangling references.
 No Git commit or push has been performed.
 
-## Where we are
+### Where we are
 
 Local startup now uses `./start` to start Compose services, apply migrations,
 and run FastAPI and the BullMQ worker together. Startup and Ctrl+C shutdown
@@ -189,7 +323,7 @@ flagged). A live Redis diagnostic job was added, read back in waiting state
 and removed. The user reports a working local upload/worker/status flow and
 a failed-job observation; the latter's exact HTTP response was not supplied.
 
-## Next checkpoint
+### Next checkpoint
 
 The BullMQ upload, worker, recovery and owner-scoped status paths are locally
 implemented and covered by offline tests. Recovery returns existing waiting or
@@ -358,7 +492,7 @@ an implementation request. Write tests and run checks when requested. Commit
 only when the user asks; do not push without a request. Explain changed
 functions and their logic after coding.
 
-## Milestones
+### Milestones
 
 | Step | Current state |
 | --- | --- |
@@ -380,7 +514,7 @@ functions and their logic after coding.
 | Codebase improvement plan (slices 1–6) | Committed (`2f3936d`–`24dcc3f`); 450 offline tests and Ruff pass; live `compare-rag` against Qwen pending approval |
 | Flow 3: chat memory (PostgreSQL STM + Mem0 LTM) | Planned (Steps 14–17 in `task.md`); not started yet |
 
-## Other open work
+### Other open work
 
 - Live ToolMessage answer check and broader policy evaluation.
 - Uploaded-document authorization in retrieval and retention/cleanup policy.
@@ -389,7 +523,7 @@ functions and their logic after coding.
 
 Historical verification and earlier decisions are in the [progress archive](reference/progress-history.md).
 
-## Documentation and code audit — committed
+### Documentation and code audit — committed
 
 The root README and docs home now point to setup, one current upload diagram,
 this short tracker and architecture. Past session logs moved to
@@ -404,7 +538,7 @@ was unused. This cleanup changes documentation only. All 127 local Markdown link
 user had not requested verification for that documentation task. Committed as
 `a170d00`; no push.
 
-## BullMQ closeout and B1 preparation
+### BullMQ closeout and B1 preparation
 
 The user asked to move promptly from BullMQ to query rewriting, HyDE and related
 retrieval work. The queue, worker and owner-scoped status API already exist;
@@ -421,7 +555,7 @@ not been executed; live classifier calls and Qdrant access are required. No
 tests or Ruff checks were run because the user has not asked for verification.
 No commit was made. A6 and A7 acceptance remain open while B1 takes priority.
 
-## BullMQ priority restored
+### BullMQ priority restored
 
 The user clarified that BullMQ must be finished before any query work. The B1
 baseline files and CLI command remain as written but are parked; do not run or
@@ -435,7 +569,7 @@ PDFs remain stored indefinitely pending an explicit lifecycle policy.
 This change was initially unverified. The later verification below supersedes
 that status. No commit or push was made.
 
-## BullMQ verification after recovery change
+### BullMQ verification after recovery change
 
 The user authorized verification. Added tests for the recovery route's absent,
 waiting, active, completed, failed and unknown job states; other-owner denial
@@ -454,7 +588,7 @@ was not recorded. Local BullMQ implementation and offline verification are
 ready for review. Production job/PDF retention and cleanup remain open. B1
 baseline code remains parked; no query command was run. No commit or push.
 
-## BullMQ reader guide
+### BullMQ reader guide
 
 Rewrote the queue guide as a practical walkthrough of one upload, the functions
 involved, status responses, recovery, duplicate handling, retention and local

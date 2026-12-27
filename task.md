@@ -1,6 +1,71 @@
-# Task: build the upload and advanced RAG flow step by step
+# Task: build the RAG system step by step
 
-## What I want my agent to do
+## Workstreams
+
+Frontend and backend work are separate slices. When the user asks to work on
+the frontend, read and continue only the **Frontend** section below and the
+Frontend section in `docs/progress.md`. When the user asks to work on the
+backend/RAG system, read and continue the **Backend** section below and the
+Backend section in `docs/progress.md`. Keep each stream's requirements and
+status under its own heading; do not treat a completed slice in one stream as
+completion of the other.
+
+## Frontend: React employee knowledge workspace
+
+Build the React interface as a separate frontend app that will serve the
+existing employee assistance and document RAG system. Match the signed-in
+NotebookLM layout: a notebook home, a notebook header, and Sources, Chat, and
+Studio sections. Use the existing FastAPI APIs through a frontend API client.
+Keep authentication, persistence, and backend contract changes under Backend
+below so the two workstreams remain separately tracked.
+
+Frontend slice status:
+
+1. Sign-in and sign-up screens with Google Identity Services and the existing
+   email/password endpoints. Store the API JWT in localStorage, clear it on
+   logout or expiry, and send it only as a bearer header to the API.
+2. Notebook home and detail shell with Sources, Chat, and Studio tabs, based on
+   the user-provided signed-in NotebookLM reference.
+3. Owned notebook creation and selection, PDF upload, indexing status, and
+   source listing through the existing owner-scoped backend APIs.
+4. Conversation history and answer generation through the citation-validated
+   `/documents/{chat_id}/answer/stream` API (the JSON `/answer` route remains
+   available). Display source and page citations.
+5. Use TanStack Query for notebook/source/history reads, writes and job polling.
+   Stream chat through `/documents/{chat_id}/answer/stream`, preserving the
+   backend payload. Show live provisional answer text with a not-yet-validated
+   label, then replace it with the validated final result/citations. Remove it on
+   error and persist only validated answers. See `docs/frontend.md` and
+   `frontend/AGENTS.md`.
+6. Use client-side routes for notebook home and notebook Chat/Sources/Studio,
+   preserving deep links through sign-in and supporting browser back/forward.
+7. Studio view shell. Keep generated study-material actions unavailable until
+   the backend has corresponding capabilities.
+
+Keep the interface accessible and responsive. A mock/demo interaction must be
+visibly demo data and must not imply that a file was uploaded or an answer came
+from the live RAG backend. Record frontend decisions and verification in the
+Frontend section of `docs/progress.md`. The user's public Google OAuth web
+client ID must be authorized for the local frontend origin before live Google
+sign-in works.
+
+## Backend: upload and advanced RAG flow
+
+The steps below describe the Python RAG backend. Continue them only when the
+user asks for backend/RAG work. Frontend tasks are tracked separately above.
+
+### Frontend integration API slices
+
+1. Verify Google ID tokens server-side against the configured web client ID,
+   create or link a verified account, and return the app's short-lived bearer
+   token. Apply additive identity migration `0007`.
+2. Persist chat turns for display even while long-term Mem0 memory is disabled;
+   expose owner-scoped message history and preserve answer citations. Apply
+   additive migration `0008`.
+3. Allow the configured local frontend origin through CORS while keeping bearer
+   authorization and existing owner checks on every protected route.
+
+### Backend implementation brief
 
 Reuse our working PDF loading, chunking, embedding, Qdrant indexing and answer
 code. Connect it to an upload API and BullMQ worker, then add the advanced
@@ -51,7 +116,7 @@ Use the existing layered design and shared services. Reuse and move working code
 where needed; do not rewrite the indexing pipeline or turn the learning flow
 into a large unrelated refactor. Check actual code before starting a step.
 
-## Flow 1: upload a PDF and index it automatically
+### Flow 1: upload a PDF and index it automatically
 
 We already have load → chunk → embed → Qdrant. Now connect that code:
 
@@ -133,7 +198,7 @@ information from that PDF using our existing retrieval code.
 **Check:** record observed integration results, including duplicate delivery and
 worker failure behavior. A mocked result alone does not prove the live flow.
 
-## Flow 2: search using advanced retrieval
+### Flow 2: search using advanced retrieval
 
 Our current search:
 
@@ -336,7 +401,7 @@ The GitHub repository defines advanced retrieval in `retrieveChunks()`, but its
 worker calls the basic `answerQuery()` instead. Our implementation must connect
 the advanced functions to the actual answer flow.
 
-## Flow 3: add chat memory (PostgreSQL STM + Mem0 LTM)
+### Flow 3: add chat memory (PostgreSQL STM + Mem0 LTM)
 
 Add conversation memory using **PostgreSQL** for short-term message history
 (STM) and **Mem0 (`mem0ai`)** backed by a dedicated **Qdrant** collection for
@@ -396,7 +461,7 @@ basic flow is verified.
 prompt, that PDF citations still reference only real retrieved chunks, and that
 answers still work when Mem0 is disabled or fails.
 
-## Notes for the implementing agent
+### Backend notes for the implementing agent
 
 - Reuse Python 3.12, uv, existing local embeddings, Qdrant, configured Gemini/Qwen
   and environment-supplied model IDs. Do not copy the mentor's OpenAI setup or

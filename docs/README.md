@@ -6,6 +6,7 @@ Start with these pages:
 2. [Understand PDF upload, queue, worker and status](upload.md) — [BullMQ walkthrough](components/ingestion-queue.md)
 3. [See what is done and what comes next](progress.md)
 4. [Understand the code structure](architecture.md)
+5. [Frontend routing, queries and streaming contracts](frontend.md)
 
 The [task plan](../task.md) has detailed acceptance steps. Read it when working
 on a feature. Progress is the only current status tracker.

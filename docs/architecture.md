@@ -26,6 +26,14 @@ Repository ownership is explicit. Accounts use `account_repository.py`, chats us
 PDF filesystem operations live in `pdf_storage.py`. These modules retain the
 existing queries, transaction boundaries, and owner filters.
 
+## Frontend
+
+React Router owns notebook/tab URLs; production requires an SPA history fallback.
+React uses TanStack Query for server state and authenticated POST NDJSON for
+live provisional answer delivery with final validation. Controllers authorize; the streaming service calls
+the existing answer workflow with a stream-owned database session. See
+[frontend contracts and lifecycle](frontend.md).
+
 ## Data paths
 
 **Upload:** `POST /upload-document` → validate and save PDF → record owner in

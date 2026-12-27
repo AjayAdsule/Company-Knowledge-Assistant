@@ -3,7 +3,7 @@
 A Python application for company policy questions, protected fictional employee
 tools, and PDF uploads. Policy answers use citations from Qdrant. Uploaded PDFs
 are saved through FastAPI and indexed by a separate BullMQ worker. Owned chats support direct retrieval, optional query expansion, RRF fusion, and
-citation-validated answers.
+citation-validated answers, with provisional live previews in the frontend.
 
 **Start here:** [PDF upload flow](docs/upload.md) · [Current progress](docs/progress.md) · [Architecture](docs/architecture.md) · [More guides](docs/README.md)
 
@@ -22,6 +22,14 @@ and a random `JWT_SECRET` of at least 32 characters. Choose either Gemini or
 Qwen and provide that provider's model ID and key if you will run model commands.
 Keep `.env` private. The [authentication guide](docs/components/authentication.md)
 explains account settings; [.env.example](.env.example) lists all options.
+
+The frontend uses TanStack Query and live NDJSON chat previews followed by final validation. See
+[frontend contracts and architecture](docs/frontend.md).
+
+The React employee workspace lives in [frontend/](frontend/README.md). Start it
+in a separate terminal after the backend with `cd frontend && npm install &&
+npm run dev`. Configure `VITE_GOOGLE_CLIENT_ID` in `frontend/.env.local` and
+`GOOGLE_OAUTH_CLIENT_ID` in the backend `.env` for Google sign-in.
 
 With Docker running, start the full project from one terminal:
 
