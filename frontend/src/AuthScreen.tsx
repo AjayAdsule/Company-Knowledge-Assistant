@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { GoogleLogin } from '@react-oauth/google'
+import { BrandMark, Icon } from './components/Icons'
 
 type AuthMode = 'login' | 'signup'
 
@@ -29,60 +30,142 @@ function AuthScreen({
   }
 
   return (
-    <main className="auth-shell">
-      <div className="auth-brand"><span className="brand-glyph">◉</span><span>Notebook</span></div>
-      <section className="auth-card">
-        <div className="auth-overline">YOUR KNOWLEDGE, IN ONE PLACE</div>
-        <h1>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
-        <p className="auth-description">
-          {mode === 'login'
-            ? 'Sign in to continue exploring your notebooks.'
-            : 'Build a home for the documents and ideas you want to understand.'}
-        </p>
-
-        <div className="auth-tabs" role="tablist" aria-label="Account access">
-          <button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'selected' : ''} onClick={() => { setMode('login'); setGoogleError('') }}>Sign in</button>
-          <button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'selected' : ''} onClick={() => { setMode('signup'); setGoogleError('') }}>Create account</button>
+    <main className="auth-page">
+      <div className="auth-topbar">
+        <div className="brand-lockup">
+          <BrandMark />
+          <span>People Notebook</span>
         </div>
+      </div>
 
-        {googleEnabled ? (
-          <div className="google-login-wrap">
-            <GoogleLogin
-              onSuccess={(response) => {
-                if (response.credential) onGoogleCredential(response.credential)
-                else setGoogleError('Google did not return a sign-in credential.')
-              }}
-              onError={() => setGoogleError('Google sign-in did not finish. Please try again.')}
-              text={mode === 'login' ? 'signin_with' : 'signup_with'}
-              theme="outline"
-              shape="rectangular"
-              size="large"
-              width="392"
-            />
+      <div className="auth-layout">
+        <section className="auth-pitch" aria-hidden="true">
+          <p className="eyebrow">Employee Knowledge Workspace</p>
+          <h1>Answers backed by the exact pages your team trusts.</h1>
+          <p className="auth-pitch-copy">
+            Upload policy PDFs, handbooks, and guides into private notebooks. Ask natural
+            questions and verify every response with page-level citations.
+          </p>
+          <ul className="auth-features">
+            <li>
+              <span className="feature-dot"><Icon name="file" size={15} /></span>
+              <span>Private, owner-scoped PDF notebooks</span>
+            </li>
+            <li>
+              <span className="feature-dot"><Icon name="spark" size={15} /></span>
+              <span>Live streaming answers with final citation checks</span>
+            </li>
+            <li>
+              <span className="feature-dot"><Icon name="layers" size={15} /></span>
+              <span>Clean workspace that works on desktop and mobile</span>
+            </li>
+          </ul>
+        </section>
+
+        <section className="auth-card" aria-label="Sign in">
+          <div className="auth-card-head">
+            <h2>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
+            <p>
+              {mode === 'login'
+                ? 'Sign in to continue to your notebooks.'
+                : 'Start organizing your documents in seconds.'}
+            </p>
           </div>
-        ) : (
-          <button type="button" className="google-disabled" disabled>
-            <span className="google-g">G</span> Google sign-in is not configured
-          </button>
-        )}
-        {googleError && <div className="auth-message" role="status">{googleError}</div>}
 
-        <div className="auth-divider"><span />or continue with email<span /></div>
+          <div className="auth-tabs" role="tablist" aria-label="Account access">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
+              className={mode === 'login' ? 'active' : ''}
+              onClick={() => { setMode('login'); setGoogleError('') }}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              className={mode === 'signup' ? 'active' : ''}
+              onClick={() => { setMode('signup'); setGoogleError('') }}
+            >
+              Create account
+            </button>
+          </div>
 
-        <form className="auth-form" onSubmit={submit}>
-          <label htmlFor="auth-email">Email</label>
-          <input id="auth-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" />
-          <div className="password-label-row"><label htmlFor="auth-password">Password</label>{mode === 'signup' && <span>8 characters minimum</span>}</div>
-          <input id="auth-password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" />
-          {message && <div className="auth-message form-message" role="alert">{message}</div>}
-          <button className="auth-submit" type="submit" disabled={busy}>
-            {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
-          </button>
-        </form>
+          {googleEnabled ? (
+            <div className="google-wrap">
+              <GoogleLogin
+                onSuccess={(response) => {
+                  if (response.credential) onGoogleCredential(response.credential)
+                  else setGoogleError('Google did not return a sign-in credential.')
+                }}
+                onError={() => setGoogleError('Google sign-in did not finish. Please try again.')}
+                text={mode === 'login' ? 'signin_with' : 'signup_with'}
+                theme="outline"
+                shape="rectangular"
+                size="large"
+                width="340"
+              />
+            </div>
+          ) : (
+            <button type="button" className="google-unavailable" disabled>
+              Google sign-in is not configured
+            </button>
+          )}
+          {googleError && <div className="auth-alert" role="status">{googleError}</div>}
 
-        <p className="auth-terms">By continuing, you agree to use this workspace for company knowledge and documents.</p>
-      </section>
-      <div className="auth-footer">People Notebook <span>·</span> Employee knowledge workspace</div>
+          <div className="auth-or">
+            <span />
+            <span>or with email</span>
+            <span />
+          </div>
+
+          <form className="auth-form" onSubmit={submit}>
+            <div className="field-group">
+              <label htmlFor="auth-email">Work email</label>
+              <input
+                id="auth-email"
+                type="email"
+                autoComplete="email"
+                required
+                maxLength={254}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@company.com"
+              />
+            </div>
+
+            <div className="field-group">
+              <div className="field-label-row">
+                <label htmlFor="auth-password">Password</label>
+                {mode === 'signup' && <span className="field-hint">Min 8 characters</span>}
+              </div>
+              <input
+                id="auth-password"
+                type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                required
+                minLength={8}
+                maxLength={128}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Enter your password"
+              />
+            </div>
+
+            {message && <div className="auth-alert error" role="alert">{message}</div>}
+
+            <button className="btn-primary full-width auth-submit" type="submit" disabled={busy}>
+              {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
+            </button>
+          </form>
+
+          <p className="auth-note">
+            By continuing, you agree to use this workspace for authorized company documents.
+          </p>
+        </section>
+      </div>
     </main>
   )
 }

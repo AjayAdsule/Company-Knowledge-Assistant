@@ -21,11 +21,12 @@ export function useWorkspace(owner: string, chat: string) {
 export function useWorkspaceMutations() {
   const create = useMutation({ mutationFn: api.createChat })
   const rename = useMutation({ mutationFn: ({ chat, title }: { chat: string; title: string }) => api.renameChat(chat, title) })
+  const remove = useMutation({ mutationFn: (chat: string) => api.deleteChat(chat) })
   const upload = useMutation({ mutationFn: ({ chat, file }: { chat: string; file: File }) => api.upload(chat, file) })
   const answer = useMutation({ mutationFn: ({ chat, question, signal, progress }: {
     chat: string; question: string; signal: AbortSignal; progress: (text: string, status: string) => void
   }) => streamAnswer(chat, { question }, signal, progress) })
-  return { create, rename, upload, answer }
+  return { create, rename, remove, upload, answer }
 }
 
 export function useIndexingJob(owner: string, job: string) {

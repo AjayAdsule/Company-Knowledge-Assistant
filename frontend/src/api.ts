@@ -120,6 +120,9 @@ export const api = {
   renameChat: (chatId: string, title: string) =>
     request<Chat>(`/chats/${chatId}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
 
+  deleteChat: (chatId: string) =>
+    request<void>(`/chats/${chatId}`, { method: 'DELETE' }),
+
   documents: (chatId: string) =>
     request<ChatDocument[]>(`/chats/${chatId}/documents`),
 
