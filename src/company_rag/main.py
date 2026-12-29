@@ -30,7 +30,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=[frontend_settings.frontend_origin, "http://localhost:5173"],
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(health_router)

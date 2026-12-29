@@ -32,6 +32,19 @@ def resolve_upload(document_id: str) -> Path:
     return path
 
 
+def delete_upload(document_id: str) -> bool:
+    """Delete a stored upload PDF by UUID if present; return True if removed."""
+    try:
+        parsed = UUID(document_id)
+    except (AttributeError, ValueError):
+        return False
+    path = UPLOADS_DIR / f"{parsed}.pdf"
+    if not path.is_file() or path.is_symlink():
+        return False
+    path.unlink(missing_ok=True)
+    return True
+
+
 def list_policy_ids() -> list[str]:
     return sorted(
         path.relative_to(DATA_DIR).as_posix()

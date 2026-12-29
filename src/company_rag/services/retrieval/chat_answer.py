@@ -8,6 +8,7 @@ from company_rag.guardrails.input import validate_question
 from company_rag.schemas.retrieval import (
     ChatAnswerResponse,
 )
+from company_rag.services.chat_service import maybe_auto_title_chat
 from company_rag.services.memory import (
     load_memory_context,
     record_conversation_turn,
@@ -90,6 +91,13 @@ def answer_chat_documents_with_rrf(
         citations=answer.citations,
         memory_settings=settings,
         include_ltm=schedule_ltm is None,
+    )
+    maybe_auto_title_chat(
+        db,
+        owner_id=owner_id,
+        chat_id=fused.chat_id,
+        question=cleaned_question,
+        answer=answer.answer,
     )
     if schedule_ltm is not None and settings.memory_enabled:
         schedule_ltm(

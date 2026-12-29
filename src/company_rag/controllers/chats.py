@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from company_rag.controllers.dependencies import CurrentUser, Db
 from company_rag.repositories.chat_repository import (
@@ -20,6 +20,7 @@ from company_rag.schemas.chat import (
     UpdateChatRequest,
 )
 from company_rag.schemas.memory_schema import ChatMessage
+from company_rag.services.chat_service import delete_chat_with_cleanup
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -89,3 +90,11 @@ def rename_chat(
     if chat is None:
         raise HTTPException(404, "Chat was not found.")
     return ChatResponse(chat_id=chat.id, title=chat.title, created_at=chat.created_at)
+
+
+@router.delete("/{chat_id}", status_code=204)
+def delete_chat(chat_id: UUID, user: CurrentUser, db: Db) -> Response:
+    """Delete an owned chat along with its messages, document records, and vectors."""
+    if not delete_chat_with_cleanup(db, user.id, str(chat_id)):
+        raise HTTPException(404, "Chat was not found.")
+    return Response(status_code=204)

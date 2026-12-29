@@ -1,9 +1,9 @@
 """Persistence operations for Chat records."""
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from company_rag.models.database import Chat
+from company_rag.models.database import Chat, Message, UploadedDocument
 
 
 def create_chat(db: Session, owner_id: str, title: str = "New chat") -> Chat:
@@ -39,3 +39,19 @@ def list_owned_chats(db: Session, owner_id: str) -> list[Chat]:
             select(Chat).where(Chat.owner_id == owner_id).order_by(Chat.created_at.desc(), Chat.id)
         )
     )
+
+
+def delete_owned_chat(db: Session, owner_id: str, chat_id: str) -> bool:
+    """Delete an owned chat along with its messages and uploaded document rows."""
+    chat = find_owned_chat(db, chat_id, owner_id)
+    if chat is None:
+        return False
+    db.execute(delete(Message).where(Message.owner_id == owner_id, Message.chat_id == chat_id))
+    db.execute(
+        delete(UploadedDocument).where(
+            UploadedDocument.owner_id == owner_id, UploadedDocument.chat_id == chat_id
+        )
+    )
+    db.delete(chat)
+    db.commit()
+    return True

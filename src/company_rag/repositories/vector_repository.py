@@ -193,3 +193,18 @@ def search_chat_documents_batch(
             ).points
             for query in queries
         ]
+
+
+def delete_chat_documents(owner_id: str, chat_id: str, document_ids: list[str]) -> None:
+    """Delete all uploaded-document vectors scoped to an owned chat and its files."""
+    if not document_ids:
+        return
+    query_filter = _build_chat_document_filter(owner_id, chat_id, document_ids)
+    with connection() as client:
+        if not client.collection_exists(UPLOAD_COLLECTION_NAME):
+            return
+        client.delete(
+            collection_name=UPLOAD_COLLECTION_NAME,
+            points_selector=models.FilterSelector(filter=query_filter),
+            wait=True,
+        )
