@@ -10,6 +10,7 @@ from company_rag.repositories import pdf_storage
 from company_rag.repositories.chat_repository import find_owned_chat
 from company_rag.repositories.vector_repository import IndexCompatibilityError
 from company_rag.schemas.retrieval import (
+    AnswerRequest,
     ChatAnswerResponse,
     DocumentRetrievalRequest,
     DocumentRetrievalResponse,
@@ -136,7 +137,7 @@ def answer_documents_in_chat(
 @router.post("/{chat_id}/answer/stream", response_class=StreamingResponse)
 def stream_answer_documents_in_chat(
     chat_id: UUID,
-    body: RRFSearchRequest,
+    body: AnswerRequest,
     user: CurrentUser,
     db: Db,
     background_tasks: BackgroundTasks,

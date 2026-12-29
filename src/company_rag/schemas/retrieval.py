@@ -103,6 +103,13 @@ class RRFSearchRequest(MultiSearchRequest):
     limit: int = Field(default=10, ge=1, le=50)
 
 
+class AnswerRequest(RRFSearchRequest):
+    """Request body for chat answers with rewrite and step-back enabled by default."""
+
+    include_rewrite: bool = True
+    include_step_back: bool = True
+
+
 class ChatAnswerResponse(BaseModel):
     """Validated structured answer with citations and the fused chunks used."""
 

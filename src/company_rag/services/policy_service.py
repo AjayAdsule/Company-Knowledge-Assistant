@@ -55,18 +55,34 @@ def generate_answer_from_chunks(
     stage = "model setup"
     result = None
     try:
-        model = build_model(Settings())
+        settings = Settings()
+        model = build_model(settings)
         stage = "structured-output setup"
-        structured_model = model.with_structured_output(
-            Answer, method=structured_output_method,
-            **({"include_raw": True} if on_answer_preview is not None else {}),
-        )
+        if on_answer_preview is not None and structured_output_method == "json_schema":
+            # Bind JSON schema directly so provider chunks stream without parser buffering.
+            if settings.ai_provider == "gemini":
+                structured_model = model.bind(
+                    response_mime_type="application/json",
+                    response_json_schema=Answer.model_json_schema(),
+                )
+            else:
+                structured_model = model.bind(response_format=Answer)
+        else:
+            structured_model = model.with_structured_output(
+                Answer,
+                method=structured_output_method,
+                **({"include_raw": True} if on_answer_preview is not None else {}),
+            )
 
         def report_preview(partial: object) -> None:
             """Extract only the answer field from accumulated provisional JSON."""
-            if not isinstance(partial, dict) or partial.get("raw") is None:
+            if isinstance(partial, dict):
+                raw_message = partial.get("raw")
+                raw_text = getattr(raw_message, "text", None)
+            else:
+                raw_text = getattr(partial, "text", None)
+            if not isinstance(raw_text, str):
                 return
-            raw_text = partial["raw"].text
             try:
                 preview = parse_partial_json(raw_text)
             except (ValueError, TypeError):
@@ -92,9 +108,15 @@ def generate_answer_from_chunks(
         stage = "answer schema validation"
         if on_answer_preview is not None:
             # Require complete JSON, not a partial parser's repaired trailing object.
-            if not isinstance(result, dict) or result.get("parsing_error") is not None:
+            if isinstance(result, dict):
+                if result.get("parsing_error") is not None:
+                    raise ValueError("Invalid structured stream")
+                raw_text = getattr(result.get("raw"), "text", None)
+            else:
+                raw_text = getattr(result, "text", None)
+            if not isinstance(raw_text, str):
                 raise ValueError("Invalid structured stream")
-            generated_answer = Answer.model_validate_json(result["raw"].text)
+            generated_answer = Answer.model_validate_json(raw_text)
         else:
             generated_answer = Answer.model_validate(result)
     except Exception as exc:
