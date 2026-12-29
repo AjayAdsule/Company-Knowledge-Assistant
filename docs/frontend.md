@@ -18,12 +18,16 @@ JWT session. Logout and HTTP 401 clear the query cache and abort answer delivery
 
 ## Answer contract
 
-`POST /documents/{chat_id}/answer` remains the JSON endpoint.
-`POST /documents/{chat_id}/answer/stream` accepts the same `RRFSearchRequest`
-and returns `application/x-ndjson`. Both require bearer authentication and chat
-ownership. The frontend sends `{ "question": "What is our leave policy?" }`.
-Optional backend request fields retain their defaults: all four `include_*`
-strategy flags false, `max_variants=8`, `hits_per_search=10`, `rrf_k=60`, `limit=10`.
+`POST /documents/{chat_id}/answer` remains the JSON endpoint and accepts
+`RRFSearchRequest` (all four `include_*` strategy flags default to `false`).
+`POST /documents/{chat_id}/answer/stream` accepts `AnswerRequest` (subclass of
+`RRFSearchRequest`) and returns `application/x-ndjson`. Both require bearer
+authentication and chat ownership. The frontend sends
+`{ "question": "What is our leave policy?" }`. On `/answer/stream`,
+`include_rewrite` and `include_step_back` default to `true`;
+`include_subquestions` and `include_hyde` remain `false`. Other optional backend
+request fields retain their defaults: `max_variants=8`, `hits_per_search=10`,
+`rrf_k=60`, `limit=10`.
 
 Each stream line is a JSON event:
 

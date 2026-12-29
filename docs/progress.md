@@ -21,7 +21,73 @@ whitespace checks passed. No additional tests/Ruff or live checks were run.
 The existing build/syntax results and open live acceptance below still apply.
 
 
-### Latest slice: live answer previews with final validation
+### Latest slice: original modern 2-panel responsive UI
+
+Replaced the NotebookLM-style 3-column floating-card layout with an original,
+responsive employee knowledge workspace across modular components:
+- Added `frontend/src/components/Icons.tsx`, `HomeView.tsx`, `Sidebar.tsx`,
+  `ChatPane.tsx`, and `StudioView.tsx`.
+- Updated `frontend/index.html`, `frontend/src/AuthScreen.tsx`,
+  `frontend/src/App.tsx`, and `frontend/src/styles.css` with a warm alabaster +
+  deep teal palette, light/dark theme toggle (`pn_theme` in `localStorage`),
+  and responsive breakpoints (`<= 960px` slide-over drawer, `<= 640px` compact
+  mobile layout).
+- Desktop workspace now uses a collapsible 2-panel shell (left rail with
+  sources, PDF upload status, and notebook switcher; centered chat canvas with
+  drag-and-drop PDF upload, starter prompt chips, auto-growing composer, copy
+  confirmation, and citation pills). Disabled Studio tools moved out of the
+  permanent right column to `/notebooks/:chatId/studio`.
+- Preserved all auth, TanStack Query v5, React Router v7 routes, streaming
+  `Generating · not yet validated` preview handling, cancellation, upload
+  polling, inline rename, and 401/logout cache clearing behavior.
+
+Verification: `npm --prefix frontend run build` passed (`tsc -b && vite build`,
+95 modules, 430ms) and `git diff --check frontend/` passed. Visual browser
+inspection and live end-to-end interactions remain pending. No commit or push
+created.
+
+### Previous slice: NotebookLM-style 3-pane UI and typography
+
+Redesigned `frontend/index.html`, `frontend/src/App.tsx`, and
+`frontend/src/styles.css` to match Google NotebookLM's layout and typography:
+- Loaded Google Fonts `Inter` and `Plus Jakarta Sans` with readable sizing
+  (`14px` base, `14.5px` chat prose, `24–32px` headings).
+- Replaced the desktop single-tab view with a **3-column floating-panel
+  workspace** (`Sources` | `Chat` | `Studio`) on a cool neutral canvas
+  (`#edf0f4`), with rounded white cards (`16px` radius) and collapsible left/right
+  sidebars (`sourcesCollapsed`, `studioCollapsed`).
+- Preserved the mobile/tablet tab bar (`<= 1024px`) tied to the existing React
+  Router URLs, plus all auth, TanStack Query, upload polling, streaming preview,
+  citation, rename, and disabled Studio behaviors.
+- Updated top bar, Home screen, Auth screen, source list, citation pills,
+  streaming banner, and Studio 2-column grid with crisp cobalt/slate palette.
+
+Verification: `npm --prefix frontend run build` passed (`tsc -b && vite build`,
+90 modules, 414ms). Visual browser inspection and live interaction checks
+remain pending. No commit or push created.
+
+### Previous slice: live answer previews with final validation
+
+**Stream endpoint defaults (2026-12-28):** Added `AnswerRequest(RRFSearchRequest)`
+with `include_rewrite=True` and `include_step_back=True` and applied it to
+`POST /documents/{chat_id}/answer/stream` only. `POST /documents/{chat_id}/answer`,
+`/multi-search`, and `/rrf-search` keep `RRFSearchRequest`/`MultiSearchRequest`
+(`False` defaults). Callers can still explicitly pass `false` to override.
+
+**Streaming buffer fix (2026-12-28):** Fixed `generate_answer_from_chunks` in
+`src/company_rag/services/policy_service.py` so live streaming no longer buffers
+the entire response inside LangChain's `with_structured_output(..., include_raw=True)`
+`RunnablePassthrough.assign` + `PydanticOutputParser` wrapper. When
+`on_answer_preview` is set with `structured_output_method="json_schema"`, it now
+binds the JSON schema directly to the raw chat model (`response_format=Answer`
+for Qwen, `response_mime_type="application/json"` + `response_json_schema` for
+Gemini), streams raw `AIMessageChunk` text incrementally through `parse_partial_json`,
+and still validates the final complete JSON with `Answer.model_validate_json`
+plus `validate_citations` before persistence. Non-streaming `/answer` is
+unchanged. Verified offline with a fake 4-chunk streaming model for both Qwen
+and Gemini branches (`PREVIEWS` emitted incrementally: `'Employees get '` ->
+`'Employees get 20 days of leave.'`), plus `git diff --check`. Live browser and
+provider streaming check remains pending.
 
 User approved showing provisional answer text while the model generates it,
 followed by final schema/citation validation. Replaced the previous post-validation
