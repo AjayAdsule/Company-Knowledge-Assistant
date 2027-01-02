@@ -167,7 +167,13 @@ export function ChatPane({
                             Generating · not yet validated
                           </div>
                         )}
-                        <MarkdownContent content={message.content} />
+                        <MarkdownContent
+                          content={message.content}
+                          citations={
+                            message.id !== 'streaming-answer' ? message.citations : undefined
+                          }
+                          chunks={message.id !== 'streaming-answer' ? message.chunks : undefined}
+                        />
 
                         {message.id !== 'streaming-answer' && message.citations?.length ? (
                           <div className="citations-row" aria-label="Sources cited">

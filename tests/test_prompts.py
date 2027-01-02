@@ -44,9 +44,9 @@ def test_build_context_returns_text_without_question_or_retrieval(monkeypatch):
     ]
 
     assert build_context(points) == (
-        "Source: first.pdf\nPage: 1\nText: First text"
+        "Ref: [1]\nSource: first.pdf\nPage: 1\nText: First text"
         "\n\n---\n\n"
-        "Source: second.pdf\nPage: 3\nText: Second text"
+        "Ref: [2]\nSource: second.pdf\nPage: 3\nText: Second text"
     )
     assert points[0].payload["page"] == 0
     retrieve.assert_not_called()

@@ -1,7 +1,70 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import type { Citation, FusedChunk } from '../types'
 
 type MarkdownContentProps = {
   content: string
+  citations?: Citation[]
+  chunks?: FusedChunk[]
+}
+
+function resolveRef(
+  refNum: number,
+  citations?: Citation[],
+  chunks?: FusedChunk[],
+): { source: string; page: number } | null {
+  const chunk = chunks?.[refNum - 1]
+  if (chunk) return { source: chunk.source, page: chunk.page }
+  const citation = citations?.[refNum - 1]
+  if (citation) return { source: citation.source, page: citation.page }
+  return null
+}
+
+function InlineCiteGroup({
+  refs,
+  citations,
+  chunks,
+}: {
+  refs: number[]
+  citations?: Citation[]
+  chunks?: FusedChunk[]
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const validRefs = refs.filter((num) => resolveRef(num, citations, chunks) !== null)
+  if (validRefs.length === 0) return null
+
+  const needsCollapse = validRefs.length > 2 && !expanded
+  const visible = needsCollapse ? validRefs.slice(0, 2) : validRefs
+  const hiddenCount = validRefs.length - visible.length
+
+  return (
+    <span className="md-cite-group" aria-label="Inline citations">
+      {visible.map((num, idx) => {
+        const ref = resolveRef(num, citations, chunks)!
+        const label = `${ref.source} — p. ${ref.page}`
+        return (
+          <span
+            key={`${num}-${idx}`}
+            className="md-cite-pill"
+            title={label}
+            aria-label={`Citation ${num}: ${label}`}
+          >
+            {num}
+          </span>
+        )
+      })}
+      {needsCollapse && (
+        <button
+          type="button"
+          className="md-cite-pill md-cite-more"
+          onClick={() => setExpanded(true)}
+          title={`Show ${hiddenCount} more ${hiddenCount === 1 ? 'citation' : 'citations'}`}
+          aria-label={`Show ${hiddenCount} more citations`}
+        >
+          …
+        </button>
+      )}
+    </span>
+  )
 }
 
 type ListBlock = {
@@ -13,6 +76,7 @@ type Block =
   | { type: 'heading'; level: 1 | 2 | 3 | 4; text: string }
   | { type: 'paragraph'; text: string }
   | { type: 'blockquote'; lines: string[] }
+  | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'hr' }
   | ListBlock
 
@@ -20,14 +84,28 @@ const LIST_ITEM_RE = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/
 const HEADING_RE = /^(#{1,4})\s+(.*)$/
 const HR_RE = /^(\*{3,}|-{3,}|_{3,})\s*$/
 const BLOCKQUOTE_RE = /^>\s?(.*)$/
+const TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/
 
-function renderInline(text: string, keyPrefix: string): ReactNode[] {
+function splitTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+  return trimmed.split('|').map((cell) => cell.trim())
+}
+
+function renderInline(
+  text: string,
+  keyPrefix: string,
+  citations?: Citation[],
+  chunks?: FusedChunk[],
+): ReactNode[] {
   const nodes: ReactNode[] = []
   let remaining = text
   let idx = 0
+  const hasRefs = Boolean(citations?.length || chunks?.length)
 
-  // Match **bold**, __bold__, `code`, *italic*, or _italic_
-  const tokenRe = /(\*\*[^*\n]+?\*\*|__[^_\n]+?__|`[^`\n]+?`|\*[^*\n]+?\*|_[^_\n]+?_)/
+  // Match **bold**, __bold__, `code`, *italic*, _italic_, or consecutive [1] [2] citation markers
+  const tokenRe = hasRefs
+    ? /(\*\*[^*\n]+?\*\*|__[^_\n]+?__|`[^`\n]+?`|\*[^*\n]+?\*|_[^_\n]+?_|(?:\[\d+\](?:[ \t]*\[\d+\])*))/
+    : /(\*\*[^*\n]+?\*\*|__[^_\n]+?__|`[^`\n]+?`|\*[^*\n]+?\*|_[^_\n]+?_)/
 
   while (remaining.length > 0) {
     const match = tokenRe.exec(remaining)
@@ -43,11 +121,18 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
     const token = match[0]
     const key = `${keyPrefix}-${idx++}`
 
-    if (
+    if (hasRefs && token.startsWith('[') && token.endsWith(']')) {
+      const nums = Array.from(token.matchAll(/\[(\d+)\]/g), (m) => Number(m[1]))
+      nodes.push(
+        <InlineCiteGroup key={key} refs={nums} citations={citations} chunks={chunks} />,
+      )
+    } else if (
       (token.startsWith('**') && token.endsWith('**')) ||
       (token.startsWith('__') && token.endsWith('__'))
     ) {
-      nodes.push(<strong key={key}>{renderInline(token.slice(2, -2), key)}</strong>)
+      nodes.push(
+        <strong key={key}>{renderInline(token.slice(2, -2), key, citations, chunks)}</strong>,
+      )
     } else if (token.startsWith('`') && token.endsWith('`')) {
       nodes.push(
         <code key={key} className="md-inline-code">
@@ -58,7 +143,9 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       (token.startsWith('*') && token.endsWith('*')) ||
       (token.startsWith('_') && token.endsWith('_'))
     ) {
-      nodes.push(<em key={key}>{renderInline(token.slice(1, -1), key)}</em>)
+      nodes.push(
+        <em key={key}>{renderInline(token.slice(1, -1), key, citations, chunks)}</em>,
+      )
     } else {
       nodes.push(token)
     }
@@ -176,6 +263,24 @@ function parseBlocks(content: string): Block[] {
       continue
     }
 
+    if (trimmed.includes('|') && i + 1 < lines.length && TABLE_SEP_RE.test(lines[i + 1])) {
+      const headers = splitTableRow(trimmed)
+      const rows: string[][] = []
+      i += 2
+      while (i < lines.length) {
+        const rowTrim = lines[i].trim()
+        if (!rowTrim || !rowTrim.includes('|')) break
+        const cells = splitTableRow(rowTrim)
+        while (cells.length < headers.length) cells.push('')
+        rows.push(cells.slice(0, headers.length))
+        i++
+      }
+      if (headers.length > 0) {
+        blocks.push({ type: 'table', headers, rows })
+        continue
+      }
+    }
+
     const paraLines: string[] = []
     while (i < lines.length) {
       const curr = lines[i]
@@ -185,7 +290,8 @@ function parseBlocks(content: string): Block[] {
         HR_RE.test(currTrim) ||
         HEADING_RE.test(currTrim) ||
         BLOCKQUOTE_RE.test(currTrim) ||
-        LIST_ITEM_RE.test(curr)
+        LIST_ITEM_RE.test(curr) ||
+        (currTrim.includes('|') && i + 1 < lines.length && TABLE_SEP_RE.test(lines[i + 1]))
       ) {
         break
       }
@@ -200,7 +306,12 @@ function parseBlocks(content: string): Block[] {
   return blocks
 }
 
-function renderList(block: ListBlock, keyPrefix: string): ReactNode {
+function renderList(
+  block: ListBlock,
+  keyPrefix: string,
+  citations?: Citation[],
+  chunks?: FusedChunk[],
+): ReactNode {
   const ListTag = block.type
   return (
     <ListTag key={keyPrefix} className={`md-list md-${block.type}`}>
@@ -208,9 +319,9 @@ function renderList(block: ListBlock, keyPrefix: string): ReactNode {
         const itemKey = `${keyPrefix}-li-${idx}`
         return (
           <li key={itemKey} className="md-list-item">
-            {renderInline(item.text, itemKey)}
+            {renderInline(item.text, itemKey, citations, chunks)}
             {item.children.map((child, childIdx) =>
-              renderList(child, `${itemKey}-sub-${childIdx}`),
+              renderList(child, `${itemKey}-sub-${childIdx}`, citations, chunks),
             )}
           </li>
         )
@@ -219,7 +330,7 @@ function renderList(block: ListBlock, keyPrefix: string): ReactNode {
   )
 }
 
-export function MarkdownContent({ content }: MarkdownContentProps) {
+export function MarkdownContent({ content, citations, chunks }: MarkdownContentProps) {
   const blocks = parseBlocks(content)
 
   if (blocks.length === 0) {
@@ -235,29 +346,58 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
             const Tag = `h${block.level}` as 'h1' | 'h2' | 'h3' | 'h4'
             return (
               <Tag key={key} className={`md-heading md-h${block.level}`}>
-                {renderInline(block.text, key)}
+                {renderInline(block.text, key, citations, chunks)}
               </Tag>
             )
           }
           case 'paragraph':
             return (
               <p key={key} className="md-paragraph">
-                {renderInline(block.text, key)}
+                {renderInline(block.text, key, citations, chunks)}
               </p>
             )
           case 'blockquote':
             return (
               <blockquote key={key} className="md-blockquote">
                 {block.lines.map((line, lineIdx) => (
-                  <p key={`${key}-q-${lineIdx}`}>{renderInline(line, `${key}-q-${lineIdx}`)}</p>
+                  <p key={`${key}-q-${lineIdx}`}>
+                    {renderInline(line, `${key}-q-${lineIdx}`, citations, chunks)}
+                  </p>
                 ))}
               </blockquote>
             )
           case 'hr':
             return <hr key={key} className="md-hr" />
+          case 'table':
+            return (
+              <div key={key} className="md-table-wrap">
+                <table className="md-table">
+                  <thead>
+                    <tr>
+                      {block.headers.map((header, colIdx) => (
+                        <th key={`${key}-th-${colIdx}`}>
+                          {renderInline(header, `${key}-th-${colIdx}`, citations, chunks)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, rowIdx) => (
+                      <tr key={`${key}-tr-${rowIdx}`}>
+                        {row.map((cell, colIdx) => (
+                          <td key={`${key}-td-${rowIdx}-${colIdx}`}>
+                            {renderInline(cell, `${key}-td-${rowIdx}-${colIdx}`, citations, chunks)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
           case 'ul':
           case 'ol':
-            return renderList(block, key)
+            return renderList(block, key, citations, chunks)
         }
       })}
     </div>
