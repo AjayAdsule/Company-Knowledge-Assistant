@@ -33,6 +33,7 @@ export type ChatMessage = {
   content: string
   created_at: string
   citations?: Citation[]
+  chunks?: FusedChunk[]
 }
 
 export type QueuedDocument = {
@@ -60,7 +61,14 @@ export type FusedChunk = {
   matched_strategies: string[]
 }
 
-export type AnswerRequest = { question: string }
+export type SearchStrategies = {
+  include_rewrite: boolean
+  include_step_back: boolean
+  include_subquestions: boolean
+  include_hyde: boolean
+}
+
+export type AnswerRequest = { question: string } & Partial<SearchStrategies>
 
 export type ChatAnswer = {
   chat_id: string

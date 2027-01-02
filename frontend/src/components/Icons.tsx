@@ -33,6 +33,8 @@ export type IconName =
   | 'cards'
   | 'help'
   | 'chart'
+  | 'chevronDown'
+  | 'sliders'
 
 const paths: Record<IconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
@@ -173,6 +175,13 @@ const paths: Record<IconName, ReactNode> = {
     </>
   ),
   chart: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  chevronDown: <path d="m6 9 6 6 6-6" />,
+  sliders: (
+    <>
+      <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" />
+      <path d="M1 14h6M9 8h6M17 16h6" />
+    </>
+  ),
 }
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {

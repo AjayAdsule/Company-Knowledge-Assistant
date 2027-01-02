@@ -118,25 +118,33 @@ export function Sidebar({
 
         {!collapsed ? (
           <div className="sidebar-scroll">
-            <div className="sidebar-actions">
+            <nav className="sidebar-nav" aria-label="Primary actions">
               <button
                 type="button"
-                className="btn-primary full-width"
+                className="sidebar-nav-item"
+                onClick={onCreateNotebook}
+              >
+                <Icon name="plus" size={16} />
+                <span>New notebook</span>
+              </button>
+              <button
+                type="button"
+                className="sidebar-nav-item"
                 onClick={onUploadClick}
                 disabled={Boolean(uploading)}
               >
                 <Icon name="upload" size={16} />
-                {uploading ? 'Uploading…' : 'Upload PDF'}
+                <span>{uploading ? 'Uploading…' : 'Upload PDF'}</span>
               </button>
               <button
                 type="button"
-                className="btn-secondary full-width"
-                onClick={onCreateNotebook}
+                className="sidebar-nav-item"
+                onClick={onHome}
               >
-                <Icon name="plus" size={16} />
-                New notebook
+                <Icon name="folder" size={16} />
+                <span>All notebooks</span>
               </button>
-            </div>
+            </nav>
 
             <section className="sidebar-section" aria-label="Sources in this notebook">
               <div className="sidebar-section-header">
@@ -162,9 +170,9 @@ export function Sidebar({
                   ))}
                 </ul>
               ) : (
-                <div className="sidebar-empty">
-                  <p>No PDFs yet. Upload a document to ground answers in this notebook.</p>
-                </div>
+                <p className="sidebar-empty">
+                  No PDFs yet. Use Upload PDF or drop a file in chat.
+                </p>
               )}
             </section>
 
@@ -172,7 +180,7 @@ export function Sidebar({
               <div className="sidebar-section-header">
                 <span>Notebooks</span>
                 <button type="button" className="text-link" onClick={onHome}>
-                  All
+                  View all
                 </button>
               </div>
               <ul className="nb-switcher">
@@ -212,12 +220,11 @@ export function Sidebar({
                         <>
                           <button
                             type="button"
-                            className={`nb-switch-item ${active ? 'active' : ''}`}
+                            className="nb-switch-item"
                             onClick={() => onOpenNotebook(chat)}
                             aria-current={active ? 'page' : undefined}
                             title={chat.title}
                           >
-                            <Icon name="book" size={15} />
                             <span>{chat.title}</span>
                           </button>
                           <div className="nb-switch-actions">
@@ -253,21 +260,21 @@ export function Sidebar({
             <button
               type="button"
               className="icon-btn"
+              onClick={onCreateNotebook}
+              aria-label="New notebook"
+              title="New notebook"
+            >
+              <Icon name="plus" size={17} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
               onClick={onUploadClick}
               aria-label="Upload PDF"
               title="Upload PDF"
               disabled={Boolean(uploading)}
             >
               <Icon name="upload" size={17} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onCreateNotebook}
-              aria-label="New notebook"
-              title="New notebook"
-            >
-              <Icon name="plus" size={17} />
             </button>
             <button
               type="button"
@@ -310,15 +317,26 @@ export function Sidebar({
               </div>
             </>
           ) : (
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onToggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-            >
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-            </button>
+            <>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={onToggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+              >
+                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={onLogout}
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <Icon name="logout" size={16} />
+              </button>
+            </>
           )}
         </div>
       </aside>

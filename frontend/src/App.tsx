@@ -1,10 +1,10 @@
-import { useLocation, useMatch, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { keys, queryClient, useWorkspace, useWorkspaceMutations, useIndexingJob } from './queries'
 import AuthScreen from './AuthScreen'
 import { ApiError, api, clearSession, getAccessToken, googleClientId, saveAccessToken } from './api'
-import type { Chat, ChatMessage, User } from './types'
+import type { Chat, ChatMessage, SearchStrategies, User } from './types'
 import { BrandMark, Icon } from './components/Icons'
 import { HomeView } from './components/HomeView'
 import { Sidebar } from './components/Sidebar'
@@ -15,6 +15,13 @@ type NotebookTab = 'sources' | 'chat' | 'studio'
 type AuthMode = 'login' | 'signup'
 type ThemeMode = 'light' | 'dark'
 
+const DEFAULT_STRATEGIES: SearchStrategies = {
+  include_rewrite: true,
+  include_step_back: true,
+  include_subquestions: false,
+  include_hyde: true,
+}
+
 function getInitialTheme(): ThemeMode {
   try {
     const saved = localStorage.getItem('pn_theme')
@@ -23,6 +30,38 @@ function getInitialTheme(): ThemeMode {
     // ignore storage access issues
   }
   return 'light'
+}
+
+function getInitialStrategies(): SearchStrategies {
+  try {
+    const raw = localStorage.getItem('pn_strategies')
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SearchStrategies>
+      if (parsed && typeof parsed === 'object') {
+        return {
+          include_rewrite:
+            typeof parsed.include_rewrite === 'boolean'
+              ? parsed.include_rewrite
+              : DEFAULT_STRATEGIES.include_rewrite,
+          include_step_back:
+            typeof parsed.include_step_back === 'boolean'
+              ? parsed.include_step_back
+              : DEFAULT_STRATEGIES.include_step_back,
+          include_subquestions:
+            typeof parsed.include_subquestions === 'boolean'
+              ? parsed.include_subquestions
+              : DEFAULT_STRATEGIES.include_subquestions,
+          include_hyde:
+            typeof parsed.include_hyde === 'boolean'
+              ? parsed.include_hyde
+              : DEFAULT_STRATEGIES.include_hyde,
+        }
+      }
+    }
+  } catch {
+    // ignore storage access or JSON parse issues
+  }
+  return DEFAULT_STRATEGIES
 }
 
 function App() {
@@ -36,8 +75,16 @@ function App() {
   const validTab = ['sources', 'chat', 'studio'].includes(routeTab)
   const tab = routeTab as NotebookTab
 
+  const isLoginRoute = location.pathname === '/login'
+  const isSignupRoute = location.pathname === '/signup'
+  const isAuthRoute = isLoginRoute || isSignupRoute
+  const redirectTarget =
+    (location.state as { from?: string } | null)?.from || '/'
+
   const [authBusy, setAuthBusy] = useState(false)
   const [authMessage, setAuthMessage] = useState('')
+  const [titleMenuOpen, setTitleMenuOpen] = useState(false)
+  const titleMenuRef = useRef<HTMLDivElement>(null)
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState('')
@@ -65,6 +112,7 @@ function App() {
   const messages = [...(workspace.messages.data ?? []), ...pending]
   const stream = useRef<AbortController | null>(null)
   const [streamStatus, setStreamStatus] = useState('')
+  const [strategies, setStrategies] = useState<SearchStrategies>(getInitialStrategies)
   const [job, setJob] = useState<{ id: string; chat: string; filename: string } | null>(null)
   const currentView = useRef({ owner, chatId })
   currentView.current = { owner, chatId }
@@ -78,6 +126,14 @@ function App() {
       // ignore storage errors
     }
   }, [theme])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('pn_strategies', JSON.stringify(strategies))
+    } catch {
+      // ignore storage errors
+    }
+  }, [strategies])
 
   function toggleTheme() {
     setTheme((current) => (current === 'dark' ? 'light' : 'dark'))
@@ -109,18 +165,26 @@ function App() {
   useEffect(() => {
     if (!job) return
     if (indexing.error || indexing.data?.status === 'failed') {
-      setUploadStatus('Indexing failed. Try uploading again or check the file.')
+      if (currentView.current.chatId === job.chat) {
+        setUploadStatus('Indexing failed. Try uploading again or check the file.')
+      }
       setUploading('')
       setJob(null)
     } else if (indexing.data?.status === 'completed') {
       void queryClient.invalidateQueries({ queryKey: keys.documents(owner, job.chat) })
-      setUploadStatus(`${job.filename} is ready.`)
+      if (currentView.current.chatId === job.chat) {
+        setUploadStatus(`${job.filename} is ready.`)
+      }
       setUploading('')
       setJob(null)
     }
   }, [indexing.data, indexing.error, job, owner])
 
   useEffect(() => () => { stream.current?.abort() }, [])
+
+  useEffect(() => {
+    setUploadStatus('')
+  }, [routeChatId, owner])
 
   useEffect(() => {
     cancelAnswer()
@@ -130,6 +194,28 @@ function App() {
       void queryClient.invalidateQueries({ queryKey: keys.messages(owner, routeChatId) })
     }
   }, [location.pathname, owner])
+
+  useEffect(() => {
+    if (!titleMenuOpen) return
+    function handleOutside(event: MouseEvent) {
+      if (titleMenuRef.current && !titleMenuRef.current.contains(event.target as Node)) {
+        setTitleMenuOpen(false)
+      }
+    }
+    function handleEsc(event: KeyboardEvent) {
+      if (event.key === 'Escape') setTitleMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleEsc)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleEsc)
+    }
+  }, [titleMenuOpen])
+
+  useEffect(() => {
+    setTitleMenuOpen(false)
+  }, [location.pathname])
 
   function cancelAnswer() {
     stream.current?.abort()
@@ -177,6 +263,13 @@ function App() {
     setUser(signedInUser)
     setPending([])
     setNotice('')
+    const safeTarget =
+      redirectTarget.startsWith('/') &&
+      !redirectTarget.startsWith('/login') &&
+      !redirectTarget.startsWith('/signup')
+        ? redirectTarget
+        : '/'
+    navigate(safeTarget, { replace: true })
   }
 
   async function signInWithEmail(mode: AuthMode, email: string, password: string) {
@@ -277,6 +370,7 @@ function App() {
     cancelAnswer()
     setDraft('')
     setNotice('')
+    setUploadStatus('')
     setMobileSidebarOpen(false)
   }
 
@@ -300,6 +394,7 @@ function App() {
       const result = await mutations.answer.mutateAsync({
         chat: chatId,
         question,
+        strategies,
         signal: controller.signal,
         progress: (text, status) => {
           if (controller.signal.aborted) return
@@ -329,6 +424,7 @@ function App() {
           role: 'assistant',
           content: result.answer,
           citations: result.citations,
+          chunks: result.chunks,
         },
       ])
       setPending([])
@@ -392,10 +488,11 @@ function App() {
   }
 
   function logout() {
-    navigate('/', { replace: true })
+    navigate('/login', { replace: true })
     cancelAnswer()
     setJob(null)
     setUploading('')
+    setUploadStatus('')
     queryClient.clear()
     clearSession()
     setUser(null)
@@ -424,8 +521,18 @@ function App() {
   }
 
   if (!user) {
+    if (!isAuthRoute) {
+      return (
+        <Navigate
+          to="/login"
+          replace
+          state={{ from: location.pathname + location.search }}
+        />
+      )
+    }
     const authView = (
       <AuthScreen
+        mode={isSignupRoute ? 'signup' : 'login'}
         busy={authBusy}
         googleEnabled={Boolean(googleClientId)}
         message={authMessage}
@@ -438,6 +545,10 @@ function App() {
     ) : (
       authView
     )
+  }
+
+  if (isAuthRoute) {
+    return <Navigate to="/" replace />
   }
 
   if (location.pathname !== '/' && (!notebookRoute || !validTab)) {
@@ -599,26 +710,59 @@ function App() {
                 </button>
               </form>
             ) : (
-              <div className="ws-title-group">
-                <span className="ws-title" title={activeChat.title}>{activeChat.title}</span>
+              <div className="title-menu-wrap" ref={titleMenuRef}>
                 <button
                   type="button"
-                  className="icon-btn subtle"
-                  onClick={() => setRenaming(true)}
-                  aria-label="Rename notebook"
-                  title="Rename notebook"
+                  className="title-dropdown-btn"
+                  aria-expanded={titleMenuOpen}
+                  aria-controls="notebook-title-menu"
+                  onClick={() => setTitleMenuOpen((open) => !open)}
+                  title={activeChat.title}
                 >
-                  <Icon name="edit" size={14} />
+                  <span>{activeChat.title}</span>
+                  <Icon name="chevronDown" size={16} />
                 </button>
-                <button
-                  type="button"
-                  className="icon-btn subtle danger"
-                  onClick={() => setDeleteTarget(activeChat)}
-                  aria-label="Delete notebook"
-                  title="Delete notebook"
-                >
-                  <Icon name="trash" size={14} />
-                </button>
+                {titleMenuOpen && (
+                  <div id="notebook-title-menu" className="popover-menu" role="menu">
+                    <button
+                      type="button"
+                      className="popover-menu-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setTitleMenuOpen(false)
+                        setRenaming(true)
+                      }}
+                    >
+                      <Icon name="edit" size={15} />
+                      <span>Rename notebook</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="popover-menu-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setTitleMenuOpen(false)
+                        setTab(tab === 'studio' ? 'chat' : 'studio')
+                      }}
+                    >
+                      <Icon name={tab === 'studio' ? 'chat' : 'spark'} size={15} />
+                      <span>{tab === 'studio' ? 'Switch to Chat' : 'Open Studio'}</span>
+                    </button>
+                    <div className="popover-divider" />
+                    <button
+                      type="button"
+                      className="popover-menu-item danger"
+                      role="menuitem"
+                      onClick={() => {
+                        setTitleMenuOpen(false)
+                        setDeleteTarget(activeChat)
+                      }}
+                    >
+                      <Icon name="trash" size={15} />
+                      <span>Delete notebook</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -626,28 +770,11 @@ function App() {
           <div className="ws-header-right">
             <button
               type="button"
-              className={`seg-btn ${tab === 'studio' ? '' : 'active'}`}
-              onClick={() => setTab('chat')}
+              className="ghost-btn"
+              onClick={() => setTab(tab === 'studio' ? 'chat' : 'studio')}
             >
-              <Icon name="chat" size={15} />
-              <span className="hide-sm">Chat</span>
-            </button>
-            <button
-              type="button"
-              className={`seg-btn ${tab === 'studio' ? 'active' : ''}`}
-              onClick={() => setTab('studio')}
-            >
-              <Icon name="spark" size={15} />
-              <span className="hide-sm">Studio</span>
-            </button>
-            <button
-              type="button"
-              className="btn-secondary compact-btn hide-sm"
-              onClick={chooseFile}
-              disabled={Boolean(uploading)}
-            >
-              <Icon name="upload" size={15} />
-              <span>Add PDF</span>
+              <Icon name={tab === 'studio' ? 'chat' : 'spark'} size={15} />
+              <span className="hide-sm">{tab === 'studio' ? 'Chat' : 'Studio'}</span>
             </button>
           </div>
         </header>
@@ -672,6 +799,8 @@ function App() {
             draft={draft}
             answering={answering}
             streamStatus={streamStatus}
+            strategies={strategies}
+            onStrategiesChange={setStrategies}
             loadingMessages={workspace.messages.isLoading}
             onDraftChange={setDraft}
             onSubmit={submitQuestion}

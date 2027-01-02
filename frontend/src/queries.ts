@@ -1,5 +1,6 @@
 import { QueryClient, useMutation, useQuery } from '@tanstack/react-query'
 import { api, streamAnswer } from './api'
+import type { SearchStrategies } from './types'
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false }, mutations: { retry: false } },
@@ -23,9 +24,9 @@ export function useWorkspaceMutations() {
   const rename = useMutation({ mutationFn: ({ chat, title }: { chat: string; title: string }) => api.renameChat(chat, title) })
   const remove = useMutation({ mutationFn: (chat: string) => api.deleteChat(chat) })
   const upload = useMutation({ mutationFn: ({ chat, file }: { chat: string; file: File }) => api.upload(chat, file) })
-  const answer = useMutation({ mutationFn: ({ chat, question, signal, progress }: {
-    chat: string; question: string; signal: AbortSignal; progress: (text: string, status: string) => void
-  }) => streamAnswer(chat, { question }, signal, progress) })
+  const answer = useMutation({ mutationFn: ({ chat, question, strategies, signal, progress }: {
+    chat: string; question: string; strategies: SearchStrategies; signal: AbortSignal; progress: (text: string, status: string) => void
+  }) => streamAnswer(chat, { question, ...strategies }, signal, progress) })
   return { create, rename, remove, upload, answer }
 }
 
