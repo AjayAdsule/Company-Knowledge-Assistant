@@ -4,6 +4,52 @@ This is the single current status page. [Project setup](../README.md) · [Upload
 
 ## Frontend work
 
+### ChatGPT-style neutral monochrome UI & mandatory auth routes (2027-01-02)
+
+Replaced the warm alabaster + deep teal-green theme (`#0f766e`, `#e6f4f2`,
+`#f8f8f6`, `#f3f3ef`) with a formal neutral monochrome design system
+documented in `docs/design-system.md` (zero green/teal anywhere; light
+`#fcfcfc`/`#f9f9f9`/`#ffffff` and dark `#212121`/`#171717`/`#2f2f2f`):
+- **`docs/design-system.md`:** documented color, typography, spacing, radii,
+  elevation, and component rules for light and dark modes.
+- **`frontend/src/styles.css` & `frontend/index.html`:** replaced all tokens
+  and component styles with neutral monochrome values, hairline dividers,
+  uniform `22px` user message pills, avatar-free `16px` (`1.65` line-height)
+  assistant prose, and floating pill composer elevation (`--shadow-composer`).
+- **`frontend/src/App.tsx` & `frontend/src/AuthScreen.tsx`:** added mandatory
+  `/login` and `/signup` client routes with redirect guard (preserving deep link
+  destination in router state), redirected signed-in users away from auth
+  routes, redirected logout/401 to `/login`, redesigned `AuthScreen` as a
+  minimalist centered single-column card with pill inputs, and simplified the
+  header to a borderless `52px` bar with a notebook title dropdown menu
+  (`Rename`, `Open Studio`/`Chat`, `Delete`).
+- **`frontend/src/components/Sidebar.tsx`:** converted to a borderless `260px`
+  rail with ghost nav rows (`New notebook`, `Upload PDF`, `All notebooks`),
+  compact borderless `Sources` and `Notebooks` lists, and soft active pill.
+- **`frontend/src/components/ChatPane.tsx` & `Icons.tsx`:** removed the
+  assistant avatar box, switched user bubbles to soft neutral pills, added
+  `chevronDown` and `sliders` icons, and replaced the tall stacked bottom
+  chrome with a single floating pill composer (`+` PDF attach, auto-growing
+  input, compact `Search` strategy popover keeping `Rewrite`, `Step-back`,
+  `Subquestions`, `HyDE`, and `All` toggles persisted under `pn_strategies`, and
+  circular Send/Stop button).
+
+Verification: `npm --prefix frontend run build` passed (`tsc -b && vite build`,
+96 modules, `448ms`), `git diff --check frontend/ docs/design-system.md` passed,
+and grep confirmed zero leftover green/teal hex tokens in `frontend/`. Live
+browser inspection on `http://localhost:5173` confirmed light mode, dark mode,
+zero green/teal values in loaded CSS, the borderless `260px` sidebar and `52px`
+header, the notebook title dropdown menu (`Rename`, `Open Studio`, `Delete` +
+`Escape` close), the composer's `Search` strategy popover (`Rewrite`,
+`Step-back`, `Subquestions`, `HyDE`, `Enable all` + `Escape` close), and
+neutral user/assistant chat layout with no overflow or alignment bugs. Added a
+subtle top scroll fade on `.chat-pane::before` so scrolled prose dissolves
+softly under the borderless header. Updated user message bubbles to match live
+ChatGPT contrast (`#e8f3fe`/`#0c274a` light, `#173e76`/`#f6fafe` dark, `16px`
+radius, `10px 16px` padding) with tighter heading-to-paragraph rhythm and clear
+inter-turn spacing (`32px` below user bubble, `40px` before next user turn) in
+a `680px` centered column. No commit or push created.
+
 ### Commit organization
 
 User requested separate commits. Reviewed changes are grouped by purpose:
@@ -21,7 +67,109 @@ whitespace checks passed. No additional tests/Ruff or live checks were run.
 The existing build/syntax results and open live acceptance below still apply.
 
 
-### Latest slice: original modern 2-panel responsive UI
+### Live 20-question policy RAG evaluation & filename citations (2027-01-02)
+
+Created live notebook `f999ea2c-98ea-418f-877f-aac0f8814c15` (`Policy RAG 20-Q Eval`),
+uploaded all 5 synthetic Northstar policy PDFs (`expense_policy.pdf`,
+`leave_policy.pdf`, `onboarding_policy.pdf`, `remote_work_policy.pdf`,
+`security_policy.pdf`) via `POST /upload-document` (all 5 BullMQ jobs completed
+in `24.34s`), and ran 20 questions across `multi-search` (all 4 strategies) and
+`/answer` (`qwen3.8-omni-flash`):
+
+| Strategy | Fallbacks | Top-1 Source (18 Qs) | Avg Top Score | Avg Hits |
+| --- | --- | --- | --- | --- |
+| `original` | — | 15/18 (83.3%) | `0.5969` | `2.50` |
+| `rewrite` (`json_schema`) | **0/20** | 16/18 (88.9%) | `0.6113` | `3.00` |
+| `step_back` | 2/20 | 15/18 (83.3%) | `0.5709` | `3.22` |
+| `subquestion` | **0/20** | 13/18 (72.2%) | `0.5634` | `2.76` |
+| `hyde` | 1/20 | **17/18 (94.4%)** | **`0.6177`** | `2.89` |
+
+Latency: `multi-search` avg `8.05s` (`5.05–17.46s`); `/answer` avg `15.85s`
+(`10.51–31.58s`). Notable wins: `Q06` (`"unused leaves nxt yr?"`) jumped from
+`0` hits (`original`) to `0.6558` (`rewrite`); `Q17` (week-long vacation lead
+time) moved from wrong PDF (`expense_policy.pdf`) to `leave_policy.pdf` with
+`rewrite` and `step_back`; `Q20` (maternity/paternity leave) correctly refused
+with empty citations.
+
+Fixes applied from eval findings:
+- **`src/company_rag/services/retrieval/chat_answer.py`:** added
+  `_resolve_source_labels` to map internal document UUID `source` fields to
+  original uploaded filenames (e.g., `leave_policy.pdf`) via
+  `upload_repository.list_chat_uploads` before answer generation and citation
+  validation, so citation pills and `chunks` display readable filenames without
+  re-indexing Qdrant.
+- **`frontend/src/App.tsx`:** enabled `include_hyde: true` in
+  `DEFAULT_STRATEGIES` (now `rewrite` + `step_back` + `hyde` on by default;
+  `subquestions` toggleable) because `hyde` delivered the highest Top-1 accuracy
+  (`94.4%`).
+
+Verification: `ruff check` + `ruff format --check` passed on `chat_answer.py`,
+`pytest` passed **56/56** targeted retrieval tests (`0.98s`), `npm --prefix
+frontend run build` passed (`441ms`), and `git diff --check` passed.
+
+Still open from eval:
+- `Q19` (`"What is the CEO's annual salary and phone number?"`) hit HTTP 503 on
+  `/answer` during the batch run (`multi-search` succeeded 200 with 0 fallbacks).
+- `Q14` (multi-part cross-document question) missed `"90 calendar days"` from
+  `onboarding_policy.pdf` p.3 despite answering accurately that remote work
+  starts after probation.
+
+### Latest slice: query strategy toggles, rewrite `json_schema` fix & retrieval cleanup
+
+Enabled side-by-side query strategy control in the UI and optimized the backend
+retrieval pipeline:
+- **Backend fixes & cleanup:**
+  - `src/company_rag/services/query_rewrite_service.py`: switched
+    `with_structured_output(QueryRewrite, ...)` from `function_calling` to
+    `json_schema` (matching `step_back`, `subquestions`, `hyde`, and answer
+    generation) to eliminate Qwen `ValidationError` fallbacks.
+  - `src/company_rag/schemas/retrieval.py` & `controllers/retrieval.py`: raised
+    `AnswerRequest.max_variants` default from `8` to `10` and applied
+    `AnswerRequest` to `POST /documents/{chat_id}/answer` so JSON and streaming
+    endpoints share the same defaults (`rewrite` + `step_back` enabled; all four
+    toggleable per request).
+  - `src/company_rag/services/retrieval/reranker.py`: added sanitized warning
+    logging when `rerank_chunks` falls back to the prior order instead of
+    swallowing errors silently.
+  - `src/company_rag/services/retrieval/variants.py`: reused `_load_topic_hints`
+    across rewrite/subquestions/HyDE resolvers and extracted
+    `_deduplicate_variants` to remove duplicate boilerplate.
+  - `src/company_rag/services/retrieval/chat_search.py`: avoided calling
+    `validate_question()` twice in `retrieve_chat_documents_rrf`.
+  - `src/company_rag/services/retrieval/answer_stream.py`: emitted the active
+    strategy names in the initial streaming status message.
+- **Frontend UI & strategy controls:**
+  - `frontend/src/types.ts`, `queries.ts`, `App.tsx`, `ChatPane.tsx`,
+    `styles.css`: added `SearchStrategies` toggle chips (`Rewrite`, `Step-back`,
+    `Subquestions`, `HyDE`, and `All`) above the composer bar (persisted in
+    `localStorage` under `pn_strategies` with safe boolean validation) and a
+    collapsible `Retrieval (N)` breakdown panel on new assistant messages showing
+    each chunk's `source`, `page`, `rrf_score`, and `matched_strategies`.
+    Cleared `uploadStatus` across notebook switches/logout and guarded
+    background indexing banners by active `chatId`. Added `aria-pressed`,
+    `aria-controls`, `role="region"`, dynamic copy `aria-label`, `:focus-visible`
+    outlines, `tabular-nums`, and mobile wrapping (`<= 640px`). Fixed CSS tokens
+    to use existing `--line`, `--muted`, `--ink`, `--accent-soft`, and
+    `--accent-ink`.
+  - `src/company_rag/services/retrieval/answer_stream.py` & `reranker.py`:
+    wrapped two `E501` lines and upgraded `_request_chunk_order` and
+    `rerank_chunks` to Python 3.12 type parameter syntax (`UP047`).
+
+Verification:
+- `uv run --offline pytest`: **454 passed, 2 failed** (6.03s). All targeted
+  retrieval tests passed; the 2 failures are pre-existing contract drift in
+  `tests/test_memory_api.py` (`test_answer_api_with_memory_disabled_skips_stm_and_ltm`
+  expects STM not saved when Mem0 is disabled; `test_answer_api_multi_turn_with_memory_enabled`
+  mock `fake_save_message` lacks the `citations` kwarg).
+- `npm --prefix frontend run build`: passed (`tsc -b && vite build`, 96 modules, 488ms).
+- `git diff --check`: passed (13 modified files, `448 insertions(+), 75 deletions(-)`).
+- `uv run --offline ruff check src/ tests/`: **0 errors** in all modified files
+  (`answer_stream.py` and `reranker.py` now pass lint and format cleanly);
+  3 pre-existing errors remain outside this slice (`main.py` `I001`,
+  `models/database.py` `I001`, `chat_service.py` `E501`).
+- Automated visual browser testing was skipped because Google Chrome (`DevToolsActivePort`) is not installed/running on this machine; live provider comparisons (`compare-rewrite`, `compare-step-back`, `compare-subquestions`, `compare-hyde`, `compare-rag`) and manual browser checks remain open. No commit or push created.
+
+### Previous slice: original modern 2-panel responsive UI
 
 Replaced the NotebookLM-style 3-column floating-card layout with an original,
 responsive employee knowledge workspace across modular components:
