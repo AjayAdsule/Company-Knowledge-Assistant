@@ -1,8 +1,8 @@
 """Rerank retrieved real document chunks with Qwen3-Rerank."""
 
 import json
+import logging
 from http.client import HTTPException
-from typing import TypeVar
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -10,9 +10,11 @@ from urllib.request import Request, urlopen
 from pydantic import ValidationError
 
 from company_rag.core.config import RerankerSettings
+from company_rag.core.logger import safe_error_details
 from company_rag.schemas.retrieval import FusedChunk, RetrievedChunk
 
-Chunk = TypeVar("Chunk", RetrievedChunk, FusedChunk)
+logger = logging.getLogger("company_rag.retrieval.reranker")
+
 RERANK_MODEL = "qwen3-rerank"
 
 
@@ -35,7 +37,9 @@ def _rerank_endpoint(base_url: str | None) -> str:
     return f"{endpoint.scheme}://{endpoint.netloc}/compatible-api/v1/reranks"
 
 
-def _request_chunk_order(question: str, chunks: list[Chunk]) -> list[Chunk]:
+def _request_chunk_order[Chunk: (RetrievedChunk, FusedChunk)](
+    question: str, chunks: list[Chunk]
+) -> list[Chunk]:
     """Call Qwen and return every candidate in the provider's ranked order."""
     settings = RerankerSettings()
     if settings.dashscope_api_key is None:
@@ -86,11 +90,17 @@ def _request_chunk_order(question: str, chunks: list[Chunk]) -> list[Chunk]:
     return [chunks[index] for index in ranked_indices]
 
 
-def rerank_chunks(question: str, chunks: list[Chunk]) -> list[Chunk]:
+def rerank_chunks[Chunk: (RetrievedChunk, FusedChunk)](
+    question: str, chunks: list[Chunk]
+) -> list[Chunk]:
     """Order existing retrieved chunks by Qwen relevance, falling back safely on errors."""
     if len(chunks) < 2:
         return chunks
     try:
         return _request_chunk_order(question, chunks)
-    except (RerankerError, ValidationError, ValueError):
+    except (RerankerError, ValidationError, ValueError) as exc:
+        logger.warning(
+            "Qwen reranking failed; keeping prior chunk order error=(%s)",
+            safe_error_details(exc),
+        )
         return chunks

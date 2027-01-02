@@ -223,11 +223,12 @@ def retrieve_chat_documents_rrf(
     rerank: bool = False,
 ) -> FusedSearchResponse:
     """Run multi-search and merge its labeled lists into one ranked list via RRF."""
+    cleaned_question = validate_question(question) if rerank else None
     multi_response = retrieve_chat_documents_multi_search(
         db,
         owner_id,
         chat_id,
-        question,
+        cleaned_question if cleaned_question is not None else question,
         include_rewrite=include_rewrite,
         include_step_back=include_step_back,
         include_subquestions=include_subquestions,
@@ -236,8 +237,8 @@ def retrieve_chat_documents_rrf(
         hits_per_search=hits_per_search,
     )
     fused_chunks = fuse_search_results(multi_response.searches, rrf_k=rrf_k, limit=limit)
-    if rerank:
-        fused_chunks = rerank_chunks(validate_question(question), fused_chunks)
+    if rerank and cleaned_question is not None:
+        fused_chunks = rerank_chunks(cleaned_question, fused_chunks)
     return FusedSearchResponse(chat_id=multi_response.chat_id, rrf_k=rrf_k, chunks=fused_chunks)
 
 

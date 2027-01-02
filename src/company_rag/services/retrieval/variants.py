@@ -16,18 +16,23 @@ from company_rag.services.subquestions_service import generate_subquestions
 logger = logging.getLogger("company_rag.retrieval")
 
 
-def _resolve_search_query(db, owner_id: str, chat_id: str, question: str) -> tuple[str, bool]:
-    """Rewrite a validated question with chat topic hints, returning (query, used_fallback)."""
-    topic_hints = ""
+def _load_topic_hints(db, owner_id: str, chat_id: str) -> str:
+    """Load bounded chat topic hints once on the request thread, failing safely to empty."""
     try:
-        topic_hints = load_chat_description_context(db, owner_id, chat_id)
+        return load_chat_description_context(db, owner_id, chat_id)
     except Exception as exc:
         if hasattr(db, "rollback"):
             db.rollback()
         logger.warning(
-            "Description context load failed; rewriting without hints error=(%s)",
+            "Description context load failed; proceeding without hints error=(%s)",
             safe_error_details(exc),
         )
+        return ""
+
+
+def _resolve_search_query(db, owner_id: str, chat_id: str, question: str) -> tuple[str, bool]:
+    """Rewrite a validated question with chat topic hints, returning (query, used_fallback)."""
+    topic_hints = _load_topic_hints(db, owner_id, chat_id)
     try:
         rewritten = rewrite_query(
             question,
@@ -63,16 +68,7 @@ def _resolve_step_back_query(owner_id: str, chat_id: str, question: str) -> tupl
 
 def _resolve_subquestions(db, owner_id: str, chat_id: str, question: str) -> tuple[list[str], bool]:
     """Generate distinct subquestions with chat topic hints, returning (queries, used_fallback)."""
-    topic_hints = ""
-    try:
-        topic_hints = load_chat_description_context(db, owner_id, chat_id)
-    except Exception as exc:
-        if hasattr(db, "rollback"):
-            db.rollback()
-        logger.warning(
-            "Description context load failed; decomposing without hints error=(%s)",
-            safe_error_details(exc),
-        )
+    topic_hints = _load_topic_hints(db, owner_id, chat_id)
     try:
         subquestions = generate_subquestions(
             question,
@@ -91,16 +87,7 @@ def _resolve_subquestions(db, owner_id: str, chat_id: str, question: str) -> tup
 
 def _resolve_hyde_query(db, owner_id: str, chat_id: str, question: str) -> tuple[str, bool]:
     """Generate a hypothetical search passage with topic hints, returning (query, fallback)."""
-    topic_hints = ""
-    try:
-        topic_hints = load_chat_description_context(db, owner_id, chat_id)
-    except Exception as exc:
-        if hasattr(db, "rollback"):
-            db.rollback()
-        logger.warning(
-            "Description context load failed; generating HyDE without hints error=(%s)",
-            safe_error_details(exc),
-        )
+    topic_hints = _load_topic_hints(db, owner_id, chat_id)
     try:
         passage = generate_hyde_passage(
             question,
@@ -117,18 +104,21 @@ def _resolve_hyde_query(db, owner_id: str, chat_id: str, question: str) -> tuple
         return question, True
 
 
-def _load_topic_hints(db, owner_id: str, chat_id: str) -> str:
-    """Load bounded chat topic hints once on the request thread, failing safely to empty."""
-    try:
-        return load_chat_description_context(db, owner_id, chat_id)
-    except Exception as exc:
-        if hasattr(db, "rollback"):
-            db.rollback()
-        logger.warning(
-            "Description context load failed; proceeding without hints error=(%s)",
-            safe_error_details(exc),
-        )
-        return ""
+def _deduplicate_variants(
+    raw_variants: list[tuple[str, str, bool]], max_variants: int
+) -> list[tuple[str, str, bool]]:
+    """Remove blank or duplicate search texts while preserving order within max_variants."""
+    bounded: list[tuple[str, str, bool]] = []
+    seen_queries: set[str] = set()
+    for strategy, query, used_fallback in raw_variants:
+        normalized = query.strip().casefold()
+        if not normalized or normalized in seen_queries:
+            continue
+        seen_queries.add(normalized)
+        bounded.append((strategy, query, used_fallback))
+        if len(bounded) >= max_variants:
+            break
+    return bounded
 
 
 def _run_strategy_variants(
@@ -251,14 +241,4 @@ def _collect_search_variants(
                 raw_variants.extend(result[:strategy_limit])
                 outcomes.append(StrategyOutcome(strategy=result[0][0], used_fallback=result[0][2]))
 
-    bounded: list[tuple[str, str, bool]] = []
-    seen_queries: set[str] = set()
-    for strategy, query, used_fallback in raw_variants:
-        normalized = query.strip().casefold()
-        if not normalized or normalized in seen_queries:
-            continue
-        seen_queries.add(normalized)
-        bounded.append((strategy, query, used_fallback))
-        if len(bounded) >= max_variants:
-            break
-    return bounded, outcomes
+    return _deduplicate_variants(raw_variants, max_variants), outcomes
