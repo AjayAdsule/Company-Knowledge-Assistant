@@ -5,8 +5,11 @@ from types import SimpleNamespace
 
 from company_rag.core.config import MemorySettings
 from company_rag.guardrails.input import validate_question
+from company_rag.repositories import upload_repository
+from company_rag.schemas.answers import Citation
 from company_rag.schemas.retrieval import (
     ChatAnswerResponse,
+    FusedChunk,
 )
 from company_rag.services.chat_service import maybe_auto_title_chat
 from company_rag.services.memory import (
@@ -16,6 +19,31 @@ from company_rag.services.memory import (
 )
 from company_rag.services.policy_service import generate_answer_from_chunks
 from company_rag.services.retrieval.chat_search import retrieve_chat_documents_rrf
+
+
+def _resolve_source_labels(
+    db, owner_id: str, chat_id: str, chunks: list[FusedChunk]
+) -> list[FusedChunk]:
+    """Replace internal document UUID sources with original upload filenames for display."""
+    if not chunks:
+        return chunks
+    try:
+        uploads = upload_repository.list_chat_uploads(db, chat_id, owner_id)
+    except Exception:
+        return chunks
+    id_to_name = {
+        upload.id: upload.filename
+        for upload in uploads
+        if getattr(upload, "id", None) and getattr(upload, "filename", None)
+    }
+    if not id_to_name:
+        return chunks
+    return [
+        chunk.model_copy(update={"source": id_to_name[chunk.source]})
+        if chunk.source in id_to_name
+        else chunk
+        for chunk in chunks
+    ]
 
 
 def answer_chat_documents_with_rrf(
@@ -62,11 +90,12 @@ def answer_chat_documents_with_rrf(
         limit=limit,
         rerank=True,
     )
+    labeled_chunks = _resolve_source_labels(db, owner_id, fused.chat_id, fused.chunks)
     evidence_points = [
         SimpleNamespace(
             payload={"text": chunk.text, "source": chunk.source, "page": chunk.page - 1}
         )
-        for chunk in fused.chunks
+        for chunk in labeled_chunks
     ]
     answer = generate_answer_from_chunks(
         cleaned_question,
@@ -111,6 +140,8 @@ def answer_chat_documents_with_rrf(
     return ChatAnswerResponse(
         chat_id=fused.chat_id,
         answer=answer.answer,
-        citations=answer.citations,
-        chunks=fused.chunks,
+        citations=[
+            Citation(source=citation.source, page=citation.page) for citation in answer.citations
+        ],
+        chunks=labeled_chunks,
     )

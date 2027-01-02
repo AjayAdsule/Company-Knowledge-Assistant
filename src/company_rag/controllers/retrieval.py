@@ -102,12 +102,12 @@ def rrf_search_documents_in_chat(
 @router.post("/{chat_id}/answer", response_model=ChatAnswerResponse)
 def answer_documents_in_chat(
     chat_id: UUID,
-    body: RRFSearchRequest,
+    body: AnswerRequest,
     user: CurrentUser,
     db: Db,
     background_tasks: BackgroundTasks,
 ) -> ChatAnswerResponse:
-    """Run opt-in RRF retrieval and return a citation-validated structured answer."""
+    """Run RRF retrieval and return a citation-validated structured answer."""
     try:
         return answer_chat_documents_with_rrf(
             db,

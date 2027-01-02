@@ -108,6 +108,7 @@ class AnswerRequest(RRFSearchRequest):
 
     include_rewrite: bool = True
     include_step_back: bool = True
+    max_variants: int = Field(default=10, ge=1, le=20)
 
 
 class ChatAnswerResponse(BaseModel):

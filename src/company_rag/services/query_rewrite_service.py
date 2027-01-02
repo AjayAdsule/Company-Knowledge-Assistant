@@ -23,7 +23,7 @@ def rewrite_query(
     if len(hints) > MAX_DESCRIPTION_CONTEXT_CHARS:
         raise ValueError("Topic hints exceed the allowed context budget.")
 
-    model = build_model(Settings()).with_structured_output(QueryRewrite, method="function_calling")
+    model = build_model(Settings()).with_structured_output(QueryRewrite, method="json_schema")
     message = query_rewrite_prompt.invoke(
         {
             "topic_hints": hints or "None",

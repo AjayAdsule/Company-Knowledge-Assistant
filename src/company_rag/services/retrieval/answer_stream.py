@@ -13,6 +13,23 @@ from company_rag.services.policy_service import AnswerGenerationError
 from company_rag.services.retrieval.chat_answer import answer_chat_documents_with_rrf
 
 
+def _retrieval_status_message(body: RRFSearchRequest) -> str:
+    """Summarize which search strategies are active for the initial stream status."""
+    labels = [
+        label
+        for label, enabled in (
+            ("rewrite", body.include_rewrite),
+            ("step-back", body.include_step_back),
+            ("subquestions", body.include_subquestions),
+            ("HyDE", body.include_hyde),
+        )
+        if enabled
+    ]
+    if not labels:
+        return "Retrieving sources…"
+    return f"Retrieving with {', '.join(labels)}…"
+
+
 async def stream_chat_answer(
     owner_id: str,
     chat_id: str,
@@ -56,7 +73,10 @@ async def stream_chat_answer(
         try:
             with session_factory()() as db:
                 result = answer_chat_documents_with_rrf(
-                    db, owner_id, chat_id, **body.model_dump(),
+                    db,
+                    owner_id,
+                    chat_id,
+                    **body.model_dump(),
                     schedule_ltm=schedule_ltm,
                     on_answer_preview=preview,
                     on_validation=validated,
@@ -70,18 +90,27 @@ async def stream_chat_answer(
             elif isinstance(exc, ValueError):
                 status, message = 422, "The answer failed validation. Provisional text was removed."
             elif isinstance(exc, (IndexCompatibilityError, AnswerGenerationError)):
-                status, message = 503, "The answer could not be validated. Provisional text was removed."
+                status, message = (
+                    503,
+                    "The answer could not be validated. Provisional text was removed.",
+                )
             else:
-                status, message = 500, "The answer could not be completed. Provisional text was removed."
+                status, message = (
+                    500,
+                    "The answer could not be completed. Provisional text was removed.",
+                )
             if not stopped.is_set():
                 try:
                     publish(AnswerStreamEvent(type="error", message=message, status=status))
                 except RuntimeError:
                     pass
 
-    yield AnswerStreamEvent(type="status", message="Retrieving sources…").model_dump_json(
-        exclude_none=True
-    ) + "\n"
+    yield (
+        AnswerStreamEvent(type="status", message=_retrieval_status_message(body)).model_dump_json(
+            exclude_none=True
+        )
+        + "\n"
+    )
     worker = asyncio.create_task(asyncio.to_thread(run_answer))
     try:
         while True:
